@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n/i18n-provider";
 import { SourceLink } from "@/components/source-link";
 import { openLink, splitLinks } from "@/lib/links";
+import { splitCommand } from "@/lib/commands";
+import { parseBlocks } from "@/lib/markdown-blocks";
 import { cn } from "@/lib/utils";
 
 export type MessageStyle = "me" | "code" | "pre" | "spoiler" | "quote" | "random" | "flip" | null | undefined;
@@ -87,31 +89,108 @@ function Inline({ text }: { text: string }) {
   return <>{nodes}</>;
 }
 
-/** Il markdown dei riassunti dell'AI: titoli (##), elenchi con - o * (anche annidati), grassetto e corsivo. */
+/**
+ * Il markdown delle risposte dell'AI: titoli (##), elenchi con - o * (anche annidati), grassetto, corsivo, tabelle,
+ * e i blocchi ```kpi (riquadri di statistiche) e ```chart (barre orizzontali). Vedi `parseBlocks`.
+ */
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="flex flex-col gap-1.5">
-      {text.split("\n").map((raw, i) => {
-        if (raw.trim() === "") return null;
-        const heading = /^#{1,6}\s+(.*)$/.exec(raw);
-        if (heading) {
-          return (
-            <h4 key={i} className={cn("text-[15px] font-extrabold text-app-text-strong", i > 0 && "mt-2")}>
-              <Inline text={heading[1]} />
-            </h4>
-          );
+      {parseBlocks(text).map((block, i) => {
+        switch (block.type) {
+          case "heading":
+            return (
+              <h4 key={i} className={cn("text-[15px] font-extrabold text-app-text-strong", i > 0 && "mt-2")}>
+                <Inline text={block.text} />
+              </h4>
+            );
+          case "bullet":
+            return (
+              <div key={i} className="flex gap-2" style={{ paddingLeft: block.depth * 18 }}>
+                <span className="text-app-text-dim">{block.depth > 0 ? "–" : "•"}</span>
+                <span className="min-w-0 flex-1">
+                  <Inline text={block.text} />
+                </span>
+              </div>
+            );
+          case "table":
+            return (
+              <div key={i} className="my-1 max-w-full overflow-x-auto rounded-[calc(10px*var(--radius-scale))] border border-app-border">
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead className="bg-app-field">
+                    <tr>
+                      {block.header.map((h, c) => (
+                        <th key={c} className="px-2.5 py-1.5 font-bold whitespace-nowrap text-app-text-strong">
+                          <Inline text={h} />
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, r) => (
+                      <tr key={r} className="border-t border-app-border">
+                        {block.header.map((_, c) => (
+                          <td key={c} className="px-2.5 py-1.5 align-top">
+                            <Inline text={row[c] ?? ""} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          case "kpi":
+            return (
+              <div key={i} className="my-1 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2">
+                {block.items.map((item, k) => (
+                  <div key={k} className="rounded-[calc(10px*var(--radius-scale))] border border-app-border bg-app-panel px-3 py-2">
+                    <div className="text-[11px] font-semibold tracking-wide text-app-text-dim uppercase">{item.label}</div>
+                    <div className="mt-0.5 text-[17px] leading-snug font-extrabold text-app-text-strong">
+                      <Inline text={item.value} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          case "chart":
+            return (
+              <div key={i} className="my-1 flex flex-col gap-1.5">
+                {block.bars.map((b, k) => (
+                  <div key={k} className="grid grid-cols-[minmax(90px,38%)_1fr_auto] items-center gap-2.5 text-[13px]">
+                    <span className="truncate text-app-text-muted" title={b.label}>
+                      {b.label}
+                    </span>
+                    <div
+                      role="meter"
+                      aria-label={b.label}
+                      aria-valuenow={b.value}
+                      aria-valuemin={0}
+                      aria-valuemax={b.max}
+                      className="h-2 overflow-hidden rounded-full bg-app-field"
+                    >
+                      <div className="h-full rounded-full bg-app-accent" style={{ width: `${(b.value / b.max) * 100}%` }} />
+                    </div>
+                    <span className="w-12 text-right font-bold text-app-text-strong tabular-nums">
+                      {b.value}/{b.max}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          case "code":
+            return (
+              <pre key={i} className="my-1 overflow-x-auto rounded-[calc(10px*var(--radius-scale))] border border-app-border bg-app-field px-3 py-2 font-mono text-[13px]">
+                {block.text}
+              </pre>
+            );
+          default:
+            return (
+              <p key={i}>
+                <Inline text={block.text} />
+              </p>
+            );
         }
-        const bullet = /^(\s*)[-*•]\s+(.*)$/.exec(raw);
-        if (bullet) {
-          const depth = Math.min(3, Math.floor(bullet[1].length / 2));
-          return (
-            <div key={i} className="flex gap-2" style={{ paddingLeft: depth * 18 }}>
-              <span className="text-app-text-dim">{depth > 0 ? "–" : "•"}</span>
-              <span className="min-w-0 flex-1"><Inline text={bullet[2]} /></span>
-            </div>
-          );
-        }
-        return <p key={i}><Inline text={raw} /></p>;
       })}
     </div>
   );
@@ -209,12 +288,21 @@ function MessageBodyContent({ style, body, authorName, edited, hoverTime, classN
           {time}
         </p>
       );
-    default:
+    default: {
+      const command = splitCommand(body);
       return (
         <p className={cn(base, "whitespace-pre-wrap", emojiSize(body), className)}>
-          <Linkified text={body} />
+          {command ? (
+            <>
+              <span className="rounded-md bg-app-accent-soft px-1.5 py-0.5 font-mono text-[13px] font-semibold text-app-accent-text">{command.command}</span>
+              <Linkified text={command.rest} />
+            </>
+          ) : (
+            <Linkified text={body} />
+          )}
           {suffix}
         </p>
       );
+    }
   }
 }

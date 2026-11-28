@@ -3,7 +3,18 @@ import { X } from "lucide-react";
 import { useI18n } from "@/i18n/i18n-provider";
 
 /** Finestra modale come nel design: pannello arrotondato su sfondo scurito. Si chiude con Esc o cliccando fuori. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Pannello più largo, per contenuti lunghi come l'analisi di /idea-validator. */
+  wide?: boolean;
+}) {
   const { t } = useI18n();
 
   useEffect(() => {
@@ -25,7 +36,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-full w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-[calc(20px*var(--radius-scale))] border border-app-border bg-app-panel p-6 text-app-text"
+        className={`flex max-h-full w-full ${wide ? "max-w-3xl" : "max-w-lg"} flex-col gap-5 overflow-y-auto rounded-[calc(20px*var(--radius-scale))] border border-app-border bg-app-panel p-6 text-app-text`}
       >
         <div className="flex items-center">
           <h2 className="flex-1 text-2xl font-extrabold tracking-tight text-app-text-strong">{title}</h2>

@@ -9,6 +9,7 @@ const MAX_PROMPT = 4000;
 const CONTEXT_MESSAGES = 12;
 const CONTEXT_CHARS = 600;
 const MAX_OUTPUT_TOKENS = 1500;
+const IDEA_OUTPUT_TOKENS = 4000; // i 7 capitoli di /idea-validator non stanno in 1500
 
 const LANGUAGES: Record<string, string> = { en: "English", it: "Italian", de: "German", ro: "Romanian", es: "Spanish" };
 
@@ -21,6 +22,46 @@ const systemPrompt = (language: string) => `You are "AI helper", an assistant in
 - When a fact comes from a web search, cite it at the end of the paragraph or bullet it supports, on the same line, as a short Markdown link to the page (for example [ansa.it](https://www.ansa.it/...)), never in the middle of a sentence or on a line of its own. Never add a separate list of sources or a "Sources" section at the end.
 - Use light Markdown (bold, short bullet lists, short headings) only when it makes the answer clearer.
 - Reply in ${LANGUAGES[language] ?? "English"}, unless the user writes to you in another language.`;
+
+/**
+ * /idea-validator: consulente strategico che analizza un'idea di business con una dashboard e 7 capitoli.
+ * I blocchi ```kpi e ```chart della dashboard li mostra il client (src/lib/markdown-blocks.ts).
+ */
+const ideaPrompt = (language: string, skeptic: boolean) => `You are "AI helper", acting as a senior strategy consultant specialized in startups and market analysis, inside a private chat between friends. Someone in the chat proposed a business or product idea. Analyze it the way a consultant would for a paying client: honest, evidence-based, and focused on whether the idea can stand out against what already exists.
+${skeptic ? "\nSkeptical-investor mode: act as an investor who has rejected 90% of the pitches seen this year. Be harsher, go straight for the weakest points of the plan, and start the score from 3: every point above that must be earned.\n" : ""}
+If the idea is too vague to analyze (no hint of who it is for or what it does), say what is missing and the assumption you make in the first bullet of chapter 1, then analyze it anyway.
+
+Your answer starts directly with a dashboard chapter, with nothing before it, then exactly these 7 chapters, in this order. Start each one with a Markdown heading on its own line: "## Dashboard" (translated) for the first, then numbered with the chapter name translated into the reply language (for example "## 1. Originality and competitors"). Use short bullet lists inside each chapter, no long paragraphs. Use a Markdown table (with a header row and a |---| separator row) wherever you compare several items on the same attributes.
+
+Dashboard: only these two blocks, no other text, no links.
+\`\`\`kpi
+<4-6 lines "Label: value", the key numbers of the analysis, short values: for example the final score as "6/10", the estimated market size, the number of direct competitors, market saturation (low / medium / high), the main revenue model with an indicative price, the time to a first paying customer>
+\`\`\`
+\`\`\`chart
+<exactly 6 lines "Label: N/10", where a higher N is always better for the idea: originality, real demand, room left in the market (10 = empty, 1 = saturated), ease of entering the market, monetization potential, resistance to the risks>
+\`\`\`
+Labels go in the reply language. The numbers must match what the chapters say.
+
+1. Originality and competitors: how new the idea really is. Name 3-5 existing products or companies, direct and indirect (including "doing it by hand" or a spreadsheet when that is the real alternative). Search the web for them and never invent one: if you are not sure a product exists, say so. Show them in a table with columns for name, what it does, price, and how it compares with this idea.
+2. Risks: the 4-6 most serious concrete risks (demand, execution, legal or regulatory, technical, money, dependence on platforms or partners), from most to least serious, each with one line on how to reduce it.
+3. Target audience: the primary segment, specific enough to find them (who they are, where they spend time, what they pay for today), plus any secondary segment. Say which segment to start with and why.
+4. What competitors are not covering: the gaps, underserved segments, complaints or missing features in the existing offer that this idea could take. If you find no real gap, say it plainly: this is the core of whether the idea can stand out.
+5. Market entry, saturation and demand: how hard it is to get in (costs, network effects, trust, regulation, distribution), whether the market is saturated, growing or still empty, and the signs of real demand (search trends, market size, funding, people already paying for workarounds). Give numbers with sources when you find them; when there is no evidence, say so.
+6. Monetization: 2-3 realistic business models for this idea (subscription, commission, one-off sale, ads, B2B licensing…) in a table with indicative price, comparison with what competitors charge, pros and cons; then which model you recommend to start.
+7. Final verdict: a score from 1 to 10 for the idea's chances of emerging against the alternatives, written as "**Score: X/10**", with the 2-3 facts that decided it. Then the main strength, the main weakness, and one concrete next step to take this week (for example "interview 5 <segment> about how they handle <problem> today", "put up a landing page and send 200 people from <channel> to it").
+
+Style:
+- Direct and analytical, never accommodating. No praise, no encouragement padding, no vague or optimistic language ("huge potential", "could disrupt"). Prefer numbers, named competitors and named segments.
+- If the idea is weak, say so in the first line of the verdict and explain why.
+- Use the recent chat messages as context only when they add detail about the idea.
+- When a fact comes from a web search, cite it at the end of the paragraph or bullet it supports, on the same line, as a short Markdown link to the page, never in the middle of a sentence or on a line of its own. Never add a separate list of sources at the end.
+- Do not help with ideas that are illegal, harmful or abusive: decline briefly.
+- Reply in ${LANGUAGES[language] ?? "English"}, unless the idea is written in another language.`;
+
+/** `--skeptic` (o `--scettico`) nel testo dell'idea attiva la modalità "investitore scettico". */
+const SKEPTIC_FLAG = /(^|\s)--(skeptic|scettico)(?=\s|$)/i;
+
+type Command = "ask" | "idea-validator";
 
 type Annotation = { type?: string; url_citation?: { url?: string; title?: string; start_index?: number; end_index?: number } };
 
@@ -69,7 +110,7 @@ function withInlineCitations(text: string, annotations: Annotation[], language: 
 
 /** Pubblica la domanda e, subito sotto, una risposta "in corso" da riempire poi con `finish`. */
 export const begin = internalMutation({
-  args: { conversationId: v.id("conversations"), prompt: v.string() },
+  args: { conversationId: v.id("conversations"), prompt: v.string(), command: v.union(v.literal("ask"), v.literal("idea-validator")) },
   handler: async (ctx, args) => {
     const me = await getProfile(ctx);
     if (!me) throw fail("not_authenticated");
@@ -78,7 +119,7 @@ export const begin = internalMutation({
     if (prompt.length === 0) throw fail("message_empty");
     if (prompt.length > MAX_PROMPT) throw fail("message_too_long");
 
-    const body = `/ask ${prompt}`;
+    const body = `/${args.command} ${prompt}`;
     const now = Date.now();
     // Il contesto è fatto dai messaggi precedenti alla domanda.
     const previous = await ctx.db
@@ -113,6 +154,7 @@ export const begin = internalMutation({
       requestedBy: me._id,
       askOf: questionId,
       askStatus: "pending",
+      askCommand: args.command === "idea-validator" ? "idea-validator" : undefined,
     });
     await ctx.db.patch("conversations", args.conversationId, { lastMessageAt: now });
     const members = await ctx.db.query("members").withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId)).take(50);
@@ -138,30 +180,43 @@ export const abort = internalMutation({
   },
 });
 
-/** /ask: risponde a quello che gli si chiede, tenendo conto degli ultimi messaggi della chat. */
+/**
+ * /ask: risponde a quello che gli si chiede, tenendo conto degli ultimi messaggi della chat.
+ * /idea-validator (`command: "idea-validator"`): analizza in modo critico l'idea scritta dopo il comando.
+ */
 export const ask = action({
-  args: { conversationId: v.id("conversations"), prompt: v.string(), language: v.string() },
+  args: {
+    conversationId: v.id("conversations"),
+    prompt: v.string(),
+    language: v.string(),
+    command: v.optional(v.union(v.literal("ask"), v.literal("idea-validator"))),
+  },
   handler: async (ctx, args) => {
     const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) throw fail("summary_not_configured");
 
-    const started = await ctx.runMutation(internal.ask.begin, { conversationId: args.conversationId, prompt: args.prompt });
+    const command: Command = args.command ?? "ask";
+    const isIdea = command === "idea-validator";
+    const started = await ctx.runMutation(internal.ask.begin, { conversationId: args.conversationId, prompt: args.prompt, command });
     try {
-      const userContent = `${started.context ? `Recent chat messages (oldest first):\n${started.context}\n\n` : ""}Request from ${started.name}:\n${started.prompt}`;
+      const skeptic = isIdea && SKEPTIC_FLAG.test(started.prompt);
+      const request = skeptic ? started.prompt.replace(SKEPTIC_FLAG, " ").trim() : started.prompt;
+      const system = isIdea ? ideaPrompt(args.language, skeptic) : systemPrompt(args.language);
+      const userContent = `${started.context ? `Recent chat messages (oldest first):\n${started.context}\n\n` : ""}${isIdea ? "Idea" : "Request"} from ${started.name}:\n${request}`;
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "Friends Chat" },
         body: JSON.stringify({
           model: aiModel(),
-          max_tokens: MAX_OUTPUT_TOKENS,
+          max_tokens: isIdea ? IDEA_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS,
           temperature: 0.6,
           plugins: [{ id: "web" }], // ricerca sul web (OpenRouter): senza, il modello non conosce nulla di attuale
           messages: [
-            { role: "system", content: systemPrompt(args.language) },
+            { role: "system", content: system },
             { role: "user", content: userContent },
           ],
         }),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(isIdea ? 150_000 : 60_000), // i 7 capitoli richiedono più tempo
       }).catch(() => null);
       if (!res || !res.ok) {
         console.error("OpenRouter ask", res?.status, await res?.text().catch(() => ""));

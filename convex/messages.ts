@@ -148,6 +148,7 @@ export const list = query({
         summarySource,
         summaryStatus: message.summaryOf ? summaryState(message, nowMs) : null,
         askStatus: message.askOf ? askState(message, nowMs) : null,
+        askCommand: message.askOf ? (message.askCommand ?? ("ask" as const)) : null,
         attachments: await Promise.all(
           (message.attachments ?? (message.media ? [{ ...message.media, name: message.body }] : [])).map(async (a) => ({
             url: await signedReadUrl(a.key),

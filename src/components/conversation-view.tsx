@@ -41,32 +41,11 @@ import { splitLinks } from "@/lib/links";
 import { uploadFile } from "@/lib/media-upload";
 import { classifyMedia, MEDIA_ACCEPT } from "../../convex/mediaRules";
 import { cn } from "@/lib/utils";
+import { COMMANDS, DIRECT_ONLY, splitCommand } from "@/lib/commands";
 
 const PAGE_SIZE = 30;
 const NEAR_BOTTOM_PX = 80;
 const SAME_BLOCK_MS = 5 * 60 * 1000;
-
-/** Comandi che si scrivono nel campo del messaggio, come `/giphy gatti`. */
-const COMMANDS = [
-  { name: "me", description: "composer.cmdMe" },
-  { name: "code", description: "composer.cmdCode" },
-  { name: "pre", description: "composer.cmdPre" },
-  { name: "giphy", description: "composer.cmdGiphy" },
-  { name: "spoiler", description: "composer.cmdSpoiler" },
-  { name: "quote", description: "composer.cmdQuote" },
-  { name: "random", description: "composer.cmdRandom" },
-  { name: "flip", description: "composer.cmdFlip" },
-  { name: "ask", description: "composer.cmdAsk" },
-  { name: "stone-paper-scissors", description: "composer.cmdGame" },
-  { name: "quiz3", description: "composer.cmdQuiz3" },
-  { name: "quiz5", description: "composer.cmdQuiz5" },
-  { name: "wordle", description: "composer.cmdWordle" },
-  { name: "geo", description: "composer.cmdGeo" },
-  { name: "calcio", description: "composer.cmdCalcio" },
-] as const;
-
-/** Comandi che si usano solo in una chat diretta (sono sfide 1 contro 1). */
-const DIRECT_ONLY: ReadonlySet<string> = new Set<(typeof COMMANDS)[number]["name"]>(["stone-paper-scissors", "quiz3", "quiz5", "wordle", "geo", "calcio"]);
 
 type TextStyle = "me" | "code" | "pre" | "spoiler" | "quote";
 const MAX_ATTACHMENTS = 10;
@@ -161,6 +140,7 @@ export function ConversationView({
         summaryOf: null,
         summarySource: null,
         askStatus: null,
+        askCommand: null,
         summaryStatus: null,
         attachments: [],
       },
@@ -519,6 +499,8 @@ export function ConversationView({
   // Foto e video scelti o incollati restano nel campo di scrittura finché non premi Invio.
   const [pending, setPending] = useState<PendingFile[]>([]);
   const pendingRef = useRef<PendingFile[]>([]);
+  const draftCommand = pending.length === 0 ? splitCommand(draft) : null; // con allegati il testo è una didascalia
+  const highlightRef = useRef<HTMLDivElement>(null);
   pendingRef.current = pending;
   useEffect(
     () => () => {
@@ -669,7 +651,7 @@ export function ConversationView({
       setGeoSetup(true);
       return;
     }
-    if (name === "ask") {
+    if (name === "ask" || name === "idea-validator") {
       if (!arg) {
         setError(t("composer.commandNeedsText"));
         return;
@@ -678,7 +660,7 @@ export function ConversationView({
       setDraft("");
       setError(null);
       stickToBottom.current = true;
-      void askAction({ conversationId, prompt: arg, language }).catch((e) => {
+      void askAction({ conversationId, prompt: arg, language, command: name }).catch((e) => {
         setError(t(errorKey(e)));
       });
       return;
@@ -939,7 +921,7 @@ export function ConversationView({
                 )}
                 {isAi ? (
                   m.askStatus ? (
-                    <AskCard status={m.askStatus} body={m.body} />
+                    <AskCard status={m.askStatus} body={m.body} command={m.askCommand ?? "ask"} />
                   ) : m.summaryStatus ? (
                     <SummaryCard status={m.summaryStatus} body={m.body} source={m.summarySource} onLayout={keepBottom} />
                   ) : (
@@ -1213,12 +1195,29 @@ export function ConversationView({
               />
             </div>
           )}
+          <div className="relative flex min-w-0 flex-1">
+          {/* Il comando all'inizio (/ask, /idea-validator…) si vede evidenziato: lo disegna questo livello, dietro al testo trasparente del campo. */}
+          {draftCommand && (
+            <div
+              ref={highlightRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden px-3 py-[11px] text-[15px] break-words whitespace-pre-wrap text-app-text"
+            >
+              <span className="rounded-[4px] bg-app-accent-soft text-app-accent-text shadow-[0_0_0_2px_var(--color-app-accent-soft)]">{draftCommand.command}</span>
+              {draftCommand.rest}
+              {/* Un a capo finale nella textarea occupa una riga: lo stesso spazio anche qui. */}
+              {draftCommand.rest.endsWith("\n") && " "}
+            </div>
+          )}
           <textarea
             ref={composerRef}
             value={draft}
             onChange={(e) => {
               historyPos.current = -1;
               setDraft(e.target.value);
+            }}
+            onScroll={(e) => {
+              if (highlightRef.current) highlightRef.current.scrollTop = e.currentTarget.scrollTop;
             }}
             onKeyDown={onKeyDown}
             onPaste={(e) => {
@@ -1231,8 +1230,12 @@ export function ConversationView({
             rows={1}
             aria-label={t("chat.composer")}
             placeholder={t("chat.composer")}
-            className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-[11px] text-[15px] text-app-text outline-none placeholder:text-app-text-dim"
+            className={cn(
+              "relative field-sizing-content max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-[11px] text-[15px] text-app-text outline-none placeholder:text-app-text-dim",
+              draftCommand && "text-transparent caret-app-text",
+            )}
           />
+          </div>
           <input
             ref={fileInputRef}
             data-testid="attach-input"

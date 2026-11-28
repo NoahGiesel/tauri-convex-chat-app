@@ -8,7 +8,16 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
-    items: { en: [], it: [] },
+    items: {
+      en: [
+        "New /idea-validator command: write a business idea after it and the AI helper analyzes it like a strategy consultant, in chapters: originality and competitors, risks, target audience, what competitors are not covering, market entry, saturation and demand, monetization, and a final verdict with a score for the idea's chances of standing out. In chat you see a dashboard with the key numbers and a score chart; “Open full analysis” shows everything, with tables, and lets you copy the text or the statistics. Add --skeptic for a harsher analysis",
+        "Commands such as /ask or /idea-validator are highlighted, both while you type them in the message box and in the message sent in chat",
+      ],
+      it: [
+        "Nuovo comando /idea-validator: scrivi dopo un'idea di business e l'AI helper la analizza come un consulente strategico, in capitoli: originalità e competitor, rischi, target audience, cosa non coprono i competitor, difficoltà di entrare nel mercato, saturazione e domanda, monetizzazione e un verdetto finale con un voto sulle possibilità dell'idea di emergere. In chat vedi una dashboard con i numeri chiave e un grafico dei punteggi; «Apri analisi completa» mostra tutto, con tabelle, e permette di copiare il testo o le statistiche. Aggiungi --skeptic per un'analisi più severa",
+        "I comandi come /ask o /idea-validator sono evidenziati, sia mentre li scrivi nel campo del messaggio sia nel messaggio inviato in chat",
+      ],
+    },
   },
   {
     version: "0.1.38",

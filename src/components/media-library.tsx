@@ -256,9 +256,9 @@ function AiTab({ conversationId }: { conversationId: Id<"conversations"> }) {
                   {a.source}
                 </a>
               ) : (
-                <div className="mt-1 truncate text-sm text-app-text-muted">{a.kind === "ask" ? `/ask ${a.source}` : `${a.source}…`}</div>
+                <div className="mt-1 truncate text-sm text-app-text-muted">{a.kind === "ask" ? `/${a.command} ${a.source}` : `${a.source}…`}</div>
               ))}
-            {a.kind === "ask" ? <AskCard status={a.status} body={a.body} /> : <SummaryCard status={a.status} body={a.body} source={a.source} />}
+            {a.kind === "ask" ? <AskCard status={a.status} body={a.body} command={a.command} /> : <SummaryCard status={a.status} body={a.body} source={a.source} />}
           </li>
         ))}
       </ul>

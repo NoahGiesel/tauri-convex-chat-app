@@ -122,10 +122,11 @@ export const ai = query({
         _creationTime: m._creationTime,
         body: m.body,
         kind: m.askOf ? ("ask" as const) : ("summary" as const),
+        command: m.askCommand ?? ("ask" as const),
         status: m.summaryOf ? summaryState(m, now) : m.askOf ? askState(m, now) : ("done" as const),
         requestedByName: await nameOf(m.requestedBy),
         // Cosa è stato trascritto: il link, oppure l'inizio del testo lungo.
-        source: original ? (m.askOf ? original.body.replace(/^\/ask\s+/, "") : (link ?? original.body.slice(0, 120))) : null,
+        source: original ? (m.askOf ? original.body.replace(/^\/(ask|idea-validator)\s+/, "") : (link ?? original.body.slice(0, 120))) : null,
         sourceIsLink: link !== undefined && !m.askOf,
       });
     }

@@ -270,6 +270,8 @@ export default defineSchema({
     askOf: v.optional(v.id("messages")),
     /** Per le risposte di /ask: "pending" finché il modello risponde (il testo è ancora vuoto), poi "done". */
     askStatus: v.optional(v.union(v.literal("pending"), v.literal("done"))),
+    /** Per le risposte di /idea-validator (assente per /ask): il client la mostra con dashboard e analisi completa nel popup. */
+    askCommand: v.optional(v.literal("idea-validator")),
     /** Per `kind: "ai"`: chi ha lanciato `/ask`. */
     requestedBy: v.optional(v.id("profiles")),
     /** true se il messaggio contiene link (alimenta l'elenco "Media e link"); assente altrimenti. */
