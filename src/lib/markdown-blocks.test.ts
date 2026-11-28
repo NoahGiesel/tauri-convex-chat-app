@@ -18,6 +18,12 @@ describe("parseBlocks", () => {
     ]);
   });
 
+  it("il testo dopo l'ultima barra di una riga (le fonti) va nell'ultima colonna", () => {
+    expect(parseBlocks("| A | B |\n|---|---|\n| x | y | [fonte 1](https://x.it)")).toEqual([
+      { type: "table", header: ["A", "B"], rows: [["x", "y [fonte 1](https://x.it)"]] },
+    ]);
+  });
+
   it("una riga con le barre ma senza separatore resta un paragrafo", () => {
     expect(parseBlocks("| solo questa |")).toEqual([{ type: "paragraph", text: "| solo questa |" }]);
   });

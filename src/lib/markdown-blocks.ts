@@ -18,7 +18,8 @@ export type Block =
 
 const FENCE = /^\s*```\s*([\w-]*)\s*$/;
 const CLOSING_FENCE = /^\s*```/;
-const TABLE_ROW = /^\s*\|.*\|\s*$/;
+// Una riga di tabella inizia con "|" e ne ha almeno un'altra; dopo l'ultima ci può essere testo (le fonti aggiunte dal server).
+const TABLE_ROW = /^\s*\|.*\|/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
 function cells(row: string): string[] {
@@ -77,7 +78,12 @@ export function parseBlocks(text: string): Block[] {
     if (TABLE_ROW.test(raw) && i + 1 < lines.length && TABLE_SEPARATOR.test(lines[i + 1])) {
       const header = cells(raw);
       const rows: string[][] = [];
-      for (i += 2; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(cells(lines[i]));
+      for (i += 2; i < lines.length && TABLE_ROW.test(lines[i]); i++) {
+        const row = cells(lines[i]);
+        // Celle in più (testo dopo l'ultima "|", o una barra di troppo) vanno in coda all'ultima colonna.
+        if (row.length > header.length) row.splice(header.length - 1, Infinity, row.slice(header.length - 1).filter(Boolean).join(" "));
+        rows.push(row);
+      }
       i--;
       blocks.push({ type: "table", header, rows });
       continue;

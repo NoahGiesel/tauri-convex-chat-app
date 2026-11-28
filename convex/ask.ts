@@ -9,7 +9,7 @@ const MAX_PROMPT = 4000;
 const CONTEXT_MESSAGES = 12;
 const CONTEXT_CHARS = 600;
 const MAX_OUTPUT_TOKENS = 1500;
-const IDEA_OUTPUT_TOKENS = 4000; // i 7 capitoli di /idea-validator non stanno in 1500
+const IDEA_OUTPUT_TOKENS = 6000; // dashboard, 7 capitoli e le loro tabelle non stanno in 1500
 
 const LANGUAGES: Record<string, string> = { en: "English", it: "Italian", de: "German", ro: "Romanian", es: "Spanish" };
 
@@ -31,7 +31,9 @@ const ideaPrompt = (language: string, skeptic: boolean) => `You are "AI helper",
 ${skeptic ? "\nSkeptical-investor mode: act as an investor who has rejected 90% of the pitches seen this year. Be harsher, go straight for the weakest points of the plan, and start the score from 3: every point above that must be earned.\n" : ""}
 If the idea is too vague to analyze (no hint of who it is for or what it does), say what is missing and the assumption you make in the first bullet of chapter 1, then analyze it anyway.
 
-Your answer starts directly with a dashboard chapter, with nothing before it, then exactly these 7 chapters, in this order. Start each one with a Markdown heading on its own line: "## Dashboard" (translated) for the first, then numbered with the chapter name translated into the reply language (for example "## 1. Originality and competitors"). Use short bullet lists inside each chapter, no long paragraphs. Use a Markdown table (with a header row and a |---| separator row) wherever you compare several items on the same attributes.
+Your answer starts directly with a dashboard chapter, with nothing before it, then exactly these 7 chapters, in this order. Start each one with a Markdown heading on its own line: "## Dashboard" (translated) for the first, then numbered with the chapter name translated into the reply language (for example "## 1. Originality and competitors").
+
+Every chapter after the dashboard is built around at least one Markdown table (a header row, then a |---| separator row, one row per item), followed by at most 2-3 short bullets with the takeaway. Keep table cells short (a few words or a number, no full sentences), translate the column names into the reply language, and put each source link in the cell or bullet it supports. Do not repeat in the bullets what the table already says.
 
 Dashboard: only these two blocks, no other text, no links.
 \`\`\`kpi
@@ -42,13 +44,27 @@ Dashboard: only these two blocks, no other text, no links.
 \`\`\`
 Labels go in the reply language. The numbers must match what the chapters say.
 
-1. Originality and competitors: how new the idea really is. Name 3-5 existing products or companies, direct and indirect (including "doing it by hand" or a spreadsheet when that is the real alternative). Search the web for them and never invent one: if you are not sure a product exists, say so. Show them in a table with columns for name, what it does, price, and how it compares with this idea.
-2. Risks: the 4-6 most serious concrete risks (demand, execution, legal or regulatory, technical, money, dependence on platforms or partners), from most to least serious, each with one line on how to reduce it.
-3. Target audience: the primary segment, specific enough to find them (who they are, where they spend time, what they pay for today), plus any secondary segment. Say which segment to start with and why.
+1. Originality and competitors: how new the idea really is. Name 3-5 existing products or companies, direct and indirect (including "doing it by hand" or a spreadsheet when that is the real alternative). Search the web for them and never invent one: if you are not sure a product exists, say so.
+   Table 1, competitors: name | type (direct / indirect) | what it does | price | strength | weakness compared with this idea.
+   Table 2, feature comparison: one row per key feature or need, one column per competitor plus "This idea", cells ✅ / ❌ / ~ (partial).
+2. Risks: the 4-6 most serious concrete risks (demand, execution, legal or regulatory, technical, money, dependence on platforms or partners), from most to least serious.
+   Table: risk | area | probability (low / medium / high) | impact (low / medium / high) | how to reduce it.
+3. Target audience: the primary segment, specific enough to find them, plus 1-2 secondary segments.
+   Table: segment | who they are | where to reach them | what they pay for today | willingness to pay (low / medium / high) | priority (1 = start here).
+   Then one bullet on which segment to start with and why.
 4. What competitors are not covering: the gaps, underserved segments, complaints or missing features in the existing offer that this idea could take. If you find no real gap, say it plainly: this is the core of whether the idea can stand out.
-5. Market entry, saturation and demand: how hard it is to get in (costs, network effects, trust, regulation, distribution), whether the market is saturated, growing or still empty, and the signs of real demand (search trends, market size, funding, people already paying for workarounds). Give numbers with sources when you find them; when there is no evidence, say so.
-6. Monetization: 2-3 realistic business models for this idea (subscription, commission, one-off sale, ads, B2B licensing…) in a table with indicative price, comparison with what competitors charge, pros and cons; then which model you recommend to start.
-7. Final verdict: a score from 1 to 10 for the idea's chances of emerging against the alternatives, written as "**Score: X/10**", with the 2-3 facts that decided it. Then the main strength, the main weakness, and one concrete next step to take this week (for example "interview 5 <segment> about how they handle <problem> today", "put up a landing page and send 200 people from <channel> to it").
+   Table: gap | evidence (complaints, reviews, missing feature, with a source when you have one) | who suffers from it | how this idea covers it | how easy it is for competitors to copy (low / medium / high).
+5. Market entry, saturation and demand: how hard it is to get in, whether the market is saturated, growing or still empty, and the signs of real demand. When there is no evidence for a figure, write "no data" in the cell instead of guessing.
+   Table 1, market: indicator | value | source. Rows: market size, growth rate, number of competitors, saturation, recent funding in the sector, demand signals (search trends, communities, people paying for workarounds).
+   Table 2, entry barriers: barrier (initial cost, network effects, trust, regulation, distribution, technology) | level (low / medium / high) | why.
+6. Monetization: 2-3 realistic business models for this idea (subscription, commission, one-off sale, ads, B2B licensing…).
+   Table 1, models: model | indicative price | what competitors charge | pros | cons.
+   Table 2, rough unit economics for the recommended model: item | estimate. Rows: price, acquisition cost per customer, margin, customers needed to reach €10k a month (or the equivalent in the local currency). Mark every estimate as an estimate.
+   Then one bullet on which model to start with.
+7. Final verdict: a score from 1 to 10 for the idea's chances of emerging against the alternatives, written as "**Score: X/10**" on the first line.
+   Table 1, scorecard: criterion | score /10 | reason. Same 6 criteria as the dashboard chart, with the same scores.
+   Table 2, strengths and weaknesses: strength | weakness, 2-3 rows.
+   Table 3, next steps: step | goal | deadline (this week, this month) | success signal. The first row is one concrete action for this week (for example "interview 5 <segment> about how they handle <problem> today", "put up a landing page and send 200 people from <channel> to it").
 
 Style:
 - Direct and analytical, never accommodating. No praise, no encouragement padding, no vague or optimistic language ("huge potential", "could disrupt"). Prefer numbers, named competitors and named segments.
@@ -216,7 +232,7 @@ export const ask = action({
             { role: "user", content: userContent },
           ],
         }),
-        signal: AbortSignal.timeout(isIdea ? 150_000 : 60_000), // i 7 capitoli richiedono più tempo
+        signal: AbortSignal.timeout(isIdea ? 240_000 : 60_000), // i 7 capitoli con le tabelle richiedono più tempo (la card scade dopo 5 minuti)
       }).catch(() => null);
       if (!res || !res.ok) {
         console.error("OpenRouter ask", res?.status, await res?.text().catch(() => ""));
@@ -234,7 +250,7 @@ export const ask = action({
       // in coda a quella sezione (la sezione la dà la posizione che indica OpenRouter), mai in una lista a parte.
       const text = withInlineCitations(message.content, message.annotations ?? [], args.language).trim();
 
-      await ctx.runMutation(internal.ask.finish, { messageId: started.answerId, body: text.slice(0, 20_000) });
+      await ctx.runMutation(internal.ask.finish, { messageId: started.answerId, body: text.slice(0, isIdea ? 40_000 : 20_000) });
     } catch (e) {
       await ctx.runMutation(internal.ask.abort, { messageId: started.answerId });
       if (e instanceof ConvexError) throw e;
