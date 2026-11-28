@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.39",
     items: {
       en: [
         "New /idea-validator command: write a business idea after it and the AI helper analyzes it like a strategy consultant, in chapters: originality and competitors, risks, target audience, what competitors are not covering, market entry, saturation and demand, monetization, and a final verdict with a score for the idea's chances of standing out. In chat you see a dashboard with the key numbers and a score chart; “Open full analysis” shows everything, with tables, and lets you copy the text or the statistics. Add --skeptic for a harsher analysis",
