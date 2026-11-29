@@ -58,6 +58,8 @@ export type ErrorCode =
   | "geo_run_over"
   | "geo_bad_pin"
   | "cannot_pin"
+  | "invalid_schedule_time"
+  | "too_many_scheduled"
   | "already_pinned"
   | "too_many_pins"
   | "not_pin_owner"

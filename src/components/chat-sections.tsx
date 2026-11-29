@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronDown, Folder, FolderPlus, Hash, Lock, Pencil, Plus, Trash2 } from "lucide-react";
+import { BellOff, ChevronDown, Folder, FolderPlus, Hash, Lock, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Avatar } from "@/components/avatar";
+import { isMuted, MuteButton, useMuteLabel } from "@/components/mute-menu";
 import type { ConversationItem } from "@/components/chat-app";
 import { useI18n } from "@/i18n/i18n-provider";
 import { usePresence } from "@/lib/presence";
@@ -112,6 +113,7 @@ export function ChatSections({
 }) {
   const { t } = useI18n();
   const presence = usePresence();
+  const muteLabel = useMuteLabel();
 
   const serverLayout = useQuery(api.sidebar.layout);
   const saveLayout = useMutation(api.sidebar.save).withOptimisticUpdate((store, args) => {
@@ -341,6 +343,7 @@ export function ChatSections({
                 const selected = selectedIds.has(c._id);
                 const status = c.kind === "group" ? presence.group(c.memberCount, c.othersLastSeenAt) : presence.person(c.peerLastSeenAt);
                 const unread = c.unreadCount > 0;
+                const muted = isMuted(c.mutedUntil);
                 const rowLine = over?.type === "row" && over.id === c._id ? over.pos : null;
 
                 return (
@@ -409,12 +412,30 @@ export function ChatSections({
                           <Lock className="size-3.5 opacity-60" strokeWidth={2.2} />
                         </span>
                       )}
+                      {muted && (
+                        <span title={muteLabel(c.mutedUntil!)} className="flex shrink-0">
+                          <BellOff className="size-3.5 opacity-60" strokeWidth={2.2} />
+                        </span>
+                      )}
                       {unread && (
                         <span title={t("side.unread", { count: c.unreadCount })} className="flex">
-                          <UnreadBadge count={c.unreadCount} className={selected ? "bg-app-accent-fg text-app-accent" : undefined} />
+                          {/* Una chat silenziata conta i non letti, ma senza il colore che chiama l'attenzione. */}
+                          <UnreadBadge
+                            count={c.unreadCount}
+                            className={selected ? "bg-app-accent-fg text-app-accent" : muted ? "bg-app-text-dim text-app-sidebar" : undefined}
+                          />
                         </span>
                       )}
                     </button>
+                    <MuteButton
+                      conversationId={c._id}
+                      mutedUntil={c.mutedUntil}
+                      className={cn(
+                        "absolute top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100",
+                        c.kind === "group" ? "right-8" : "right-1.5",
+                        selected ? "bg-app-accent text-app-accent-fg hover:bg-app-accent-fg/20" : "bg-app-sidebar text-app-text-muted hover:bg-app-field hover:text-app-text",
+                      )}
+                    />
                     {c.kind === "group" && (
                       <button
                         type="button"

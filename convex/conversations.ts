@@ -9,6 +9,10 @@ import { wordleResultSummary } from "./wordleDuels";
 const MAX_CONVERSATIONS = 100;
 const MAX_GROUP_MEMBERS = 20;
 const MAX_UNREAD_COUNT = 100;
+/** "Silenzia finché non la riattivo". */
+export const MUTED_FOREVER = Number.MAX_SAFE_INTEGER;
+const HOUR = 60 * 60 * 1000;
+const MUTE_DURATIONS = { "1h": HOUR, "8h": 8 * HOUR, "24h": 24 * HOUR, "1w": 7 * 24 * HOUR } as const;
 const visibilityValidator = v.union(v.literal("public"), v.literal("private"));
 
 /** Lista unica delle chat (dirette e gruppi), dalla più recente. */
@@ -111,6 +115,8 @@ export const list = query({
           othersLastSeenAt,
           unreadCount,
           latest,
+          /** Silenziata fino a questo istante (il client lo confronta con l'ora attuale); null = notifiche attive. */
+          mutedUntil: membership.mutedUntil ?? null,
         };
       }),
     );
@@ -173,6 +179,21 @@ export const markRead = mutation({
     const me = await requireProfile(ctx);
     const member = await requireMember(ctx, args.conversationId, me._id);
     await ctx.db.patch("members", member._id, { lastReadAt: Date.now() });
+  },
+});
+
+/** Silenzia la chat per un po' (o finché non la riattivi), oppure riattiva le notifiche con "off". */
+export const setMute = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    duration: v.union(v.literal("1h"), v.literal("8h"), v.literal("24h"), v.literal("1w"), v.literal("forever"), v.literal("off")),
+  },
+  handler: async (ctx, args) => {
+    const me = await requireProfile(ctx);
+    const member = await requireMember(ctx, args.conversationId, me._id);
+    const mutedUntil =
+      args.duration === "off" ? undefined : args.duration === "forever" ? MUTED_FOREVER : Date.now() + MUTE_DURATIONS[args.duration];
+    await ctx.db.patch("members", member._id, { mutedUntil });
   },
 });
 

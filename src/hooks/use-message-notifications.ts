@@ -7,6 +7,7 @@ import { useI18n } from "@/i18n/i18n-provider";
 import { areNotificationsEnabled, playNotificationSound } from "@/lib/notification-sound";
 import { formatGeoResult } from "@/lib/geo";
 import { formatWordleResult } from "@/lib/wordle";
+import { isMuted } from "@/components/mute-menu";
 
 const isWindows = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
 
@@ -63,8 +64,8 @@ export function useMessageNotifications(conversations: ConversationItem[] | null
     if (isTauri()) void ensurePermission();
   }, []);
 
-  // Numero sull'icona.
-  const totalUnread = conversations?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0;
+  // Numero sull'icona: le chat silenziate non lo fanno salire.
+  const totalUnread = conversations?.reduce((sum, c) => sum + (isMuted(c.mutedUntil) ? 0 : c.unreadCount), 0) ?? 0;
   useEffect(() => {
     if (!isTauri()) return;
     const win = getCurrentWindow();
@@ -92,7 +93,8 @@ export function useMessageNotifications(conversations: ConversationItem[] | null
 
     for (const c of conversations) {
       if (!c.latest) continue;
-      if (previous && previous.get(c._id) !== c.latest.id) fresh.push({ title: c.title, latest: c.latest });
+      // Una chat silenziata non fa notifiche né suono (i non letti restano nella lista).
+      if (previous && previous.get(c._id) !== c.latest.id && !isMuted(c.mutedUntil)) fresh.push({ title: c.title, latest: c.latest });
       next.set(c._id, c.latest.id);
     }
     seen.current = next;
@@ -104,7 +106,7 @@ export function useMessageNotifications(conversations: ConversationItem[] | null
       if (l.kind === "gif") return "GIF";
       if (l.kind === "game") return t(GAME_NOTIFICATION[l.body] ?? "notif.game");
       if (l.kind === "media") {
-        const label = t(l.attachment === "video" ? "notif.video" : "notif.photo");
+        const label = t(l.attachment === "video" ? "notif.video" : l.attachment === "file" ? "notif.file" : "notif.photo");
         return caption ? `${label} ${caption}` : label;
       }
       if (l.style === "random") return t("notif.random");

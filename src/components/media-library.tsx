@@ -6,6 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { AskCard } from "@/components/ask-card";
 import { SummaryCard } from "@/components/summary-card";
 import type { LightboxItem } from "@/components/media-lightbox";
+import { ScheduledTab } from "@/components/scheduled-messages";
 import { useI18n } from "@/i18n/i18n-provider";
 import { errorKey } from "@/lib/errors";
 import { openLink } from "@/lib/links";
@@ -13,26 +14,29 @@ import { cn } from "@/lib/utils";
 import { MAX_GUESSES } from "../../convex/wordleRules";
 import { CLUE_NAME, ZONE_NAME } from "@/lib/geo";
 
-type Tab = "media" | "links" | "pins" | "ai" | "games";
+export type LibraryTab = "media" | "links" | "pins" | "ai" | "games" | "scheduled";
 const PAGE = 30;
 
 /** Tutte le foto, i video e i link mandati in una chat o in un gruppo. */
 export function MediaLibrary({
   conversationId,
+  initialTab = "media",
   onOpenMedia,
   onClose,
 }: {
   conversationId: Id<"conversations">;
+  /** La scheda aperta all'inizio (es. "scheduled" dal contatore dei messaggi programmati). */
+  initialTab?: LibraryTab;
   onOpenMedia: (item: LightboxItem) => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>("media");
+  const [tab, setTab] = useState<LibraryTab>(initialTab);
 
   return (
     <div role="region" aria-label={t("library.open")} className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" className="flex shrink-0 gap-1 border-b border-app-border px-6 pt-2">
-        {(["media", "links", "pins", "ai", "games"] as const).map((id) => (
+        {(["media", "links", "pins", "ai", "games", "scheduled"] as const).map((id) => (
           <button
             key={id}
             type="button"
@@ -44,7 +48,15 @@ export function MediaLibrary({
               tab === id ? "border-app-accent text-app-text-strong" : "border-transparent text-app-text-muted hover:text-app-text",
             )}
           >
-            {id === "ai" ? t("chat.aiName") : id === "games" ? t("library.games") : id === "pins" ? t("pin.title") : t(id === "media" ? "library.media" : "library.links")}
+            {id === "ai"
+              ? t("chat.aiName")
+              : id === "games"
+                ? t("library.games")
+                : id === "pins"
+                  ? t("pin.title")
+                  : id === "scheduled"
+                    ? t("library.scheduled")
+                    : t(id === "media" ? "library.media" : "library.links")}
           </button>
         ))}
         <button
@@ -63,6 +75,7 @@ export function MediaLibrary({
         {tab === "pins" && <PinsTab conversationId={conversationId} />}
         {tab === "ai" && <AiTab conversationId={conversationId} />}
         {tab === "games" && <GamesTab conversationId={conversationId} />}
+        {tab === "scheduled" && <ScheduledTab conversationId={conversationId} />}
       </div>
     </div>
   );

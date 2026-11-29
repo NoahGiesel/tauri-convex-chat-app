@@ -21,7 +21,7 @@ const HOUR = 60 * 60 * 1000;
  * La firma parte dall'inizio dell'ora corrente e dura 24 ore: dentro la stessa ora il link non cambia
  * (la lista messaggi non si aggiorna a vuoto e il browser tiene le immagini in cache) e resta valido per almeno 23 ore.
  */
-export async function signedReadUrl(key: string): Promise<string> {
+export async function signedReadUrl(key: string, download?: { name: string; inline: boolean }): Promise<string> {
   const { client, endpoint } = r2();
   const datetime = new Date(Math.floor(Date.now() / HOUR) * HOUR)
     .toISOString()
@@ -29,6 +29,14 @@ export async function signedReadUrl(key: string): Promise<string> {
     .replace(/\.\d{3}/, "");
   const url = new URL(`${endpoint}/${key}`);
   url.searchParams.set("X-Amz-Expires", "86400");
+  // I documenti si scaricano col loro nome vero, non con quello casuale della chiave.
+  if (download) {
+    const ascii = download.name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+    url.searchParams.set(
+      "response-content-disposition",
+      `${download.inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(download.name)}`,
+    );
+  }
   const signed = await client.sign(new Request(url, { method: "GET" }), { aws: { signQuery: true, datetime } });
   return signed.url;
 }

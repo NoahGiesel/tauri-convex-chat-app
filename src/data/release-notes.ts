@@ -11,9 +11,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     items: {
       en: [
         "Wordle Duel: you choose where to play your Run (chat sidebar or separate window) only the first time; after that every Run opens there right away. You can change it in Settings › Preferences",
+        "Reply to a message: hover over it and press the arrow. Above your reply everyone sees who wrote the original and how it starts, and clicking it scrolls back to that message. Esc cancels the reply while you type",
+        "Besides photos and videos you can now attach documents (up to 50 MB): PDF, ZIP, TXT, CSV, Markdown, JSON, Word, Excel and PowerPoint. In chat they show as a card with name and size; one click opens or downloads them with their real name",
+        "Mute a chat or a group: hover over it in the list and press the bell, then pick 1 hour, 8 hours, 24 hours, 1 week or until you turn it back on. A muted chat sends no notifications or sounds and does not count towards the badge on the app icon; its unread messages stay in the list, in grey",
+        "Schedule a message: write it and press the clock next to Send, then pick in 1 hour, tonight at 8 PM, tomorrow at 9 AM or any date and time. The message appears in the chat only when it goes out; until then, above the message box you see how many messages you have scheduled. Click there, or open the new “Scheduled” tab in the chat's media, to change their text and time, send them right away or cancel them",
       ],
       it: [
         "Wordle Duel: scegli dove giocare la tua Run (sidebar della chat o finestra esterna) solo la prima volta; dopo ogni Run si apre subito lì. Puoi cambiarlo in Impostazioni › Preferenze",
+        "Rispondi a un messaggio: passaci sopra col mouse e premi la freccia. Sopra la tua risposta tutti vedono chi ha scritto l'originale e come inizia, e cliccandola si torna a quel messaggio. Esc annulla la risposta mentre scrivi",
+        "Oltre a foto e video ora puoi allegare documenti (fino a 50 MB): PDF, ZIP, TXT, CSV, Markdown, JSON, Word, Excel e PowerPoint. In chat compaiono come una scheda con nome e dimensione; un clic li apre o li scarica con il loro nome vero",
+        "Silenzia una chat o un gruppo: passaci sopra nella lista e premi la campanella, poi scegli 1 ora, 8 ore, 24 ore, 1 settimana o finché non la riattivi. Una chat silenziata non manda notifiche né suoni e non conta nel numero sull'icona dell'app; i suoi non letti restano nella lista, in grigio",
+        "Programma un messaggio: scrivilo e premi l'orologio accanto a Invia, poi scegli tra 1 ora, stasera alle 20, domani alle 9 o una data e ora qualsiasi. Il messaggio compare in chat solo quando parte; fino ad allora sopra il campo di scrittura vedi quanti messaggi hai programmato. Cliccandoci, o aprendo la nuova scheda «Programmati» nei media della chat, puoi cambiarne testo e ora, mandarli subito o annullarli",
       ],
     },
   },

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { insertAtTop, useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { OptimisticLocalStore } from "convex/browser";
 import { PingIndicator } from "@/components/ping-indicator";
-import { ArrowDown, Ban, Film, Images, Loader2, Maximize2, Paperclip, Pin, Send, Smile, Sparkles, X } from "lucide-react";
+import { ArrowDown, Ban, Clock, FileText, Film, Images, Loader2, Maximize2, Paperclip, Pin, Send, Smile, Sparkles, X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Avatar } from "@/components/avatar";
@@ -23,7 +23,7 @@ import { TeamPinRow } from "@/components/team-pins/pin-row";
 import { SystemLine } from "@/components/team-pins/system-line";
 import { EmbedPlayer, LinkPreview } from "@/components/link-preview";
 import { embedFor, htmlEmbed } from "@/lib/embeds";
-import { MediaLibrary } from "@/components/media-library";
+import { MediaLibrary, type LibraryTab } from "@/components/media-library";
 import { ProfileModal } from "@/components/profile-modal";
 import { MinimizableMedia } from "@/components/minimizable-media";
 import { AskCard } from "@/components/ask-card";
@@ -31,6 +31,8 @@ import { SummaryCard } from "@/components/summary-card";
 import { MessageEditor } from "@/components/message-editor";
 import { Markdown, MessageBody, isEditableStyle } from "@/components/message-body";
 import { ReactionChips, ReactionToolbar } from "@/components/message-reactions";
+import { ReplyBlock, ReplyComposerBar, replyRefOf, type ReplyRef } from "@/components/reply-quote";
+import { ScheduledBadge, SchedulePopover } from "@/components/scheduled-messages";
 import type { MessageKey } from "@/i18n/en";
 import { useI18n } from "@/i18n/i18n-provider";
 import { useDrawerSlot } from "@/hooks/use-drawer-slot";
@@ -41,7 +43,8 @@ import { compressImage } from "@/lib/image-compress";
 import { dayLabel } from "@/lib/day-label";
 import { splitLinks } from "@/lib/links";
 import { uploadFile } from "@/lib/media-upload";
-import { classifyMedia, MEDIA_ACCEPT } from "../../convex/mediaRules";
+import { openLink } from "@/lib/links";
+import { classifyMedia, MEDIA_ACCEPT, normalizeMime } from "../../convex/mediaRules";
 import { cn } from "@/lib/utils";
 import { COMMANDS, DIRECT_ONLY, splitCommand } from "@/lib/commands";
 
@@ -57,6 +60,13 @@ interface PendingFile {
   previewUrl: string | null;
 }
 const TEXT_STYLES: readonly string[] = ["me", "code", "pre", "spoiler", "quote"];
+
+/** "1,2 MB" o "340 KB", per la scheda di un documento. */
+function formatSize(bytes: number, locale: string): string {
+  const mb = bytes / (1024 * 1024);
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  return mb >= 1 ? `${n.format(mb)} MB` : `${n.format(Math.max(1, Math.round(bytes / 1024)))} KB`;
+}
 
 /** I link del messaggio che hanno un'anteprima (al massimo due). */
 function previewLinks(body: string): string[] {
@@ -111,7 +121,14 @@ export function ConversationView({
   // Aggiornamento ottimistico: il messaggio compare subito nella lista e viene sostituito da quello vero
   // appena il server risponde (se il server lo rifiuta sparisce da solo e il testo torna nel campo).
   const myProfile = useQuery(api.users.me);
-  const showOptimistically = (store: OptimisticLocalStore, kind: "text" | "gif", body: string, style: "me" | "code" | "pre" | "spoiler" | "quote" | null, gifQuery: string | null = null) => {
+  const showOptimistically = (
+    store: OptimisticLocalStore,
+    kind: "text" | "gif",
+    body: string,
+    style: "me" | "code" | "pre" | "spoiler" | "quote" | null,
+    gifQuery: string | null,
+    replyId: Id<"messages"> | undefined,
+  ) => {
     if (!myProfile) return;
     insertAtTop({
       paginatedQuery: api.messages.list,
@@ -135,6 +152,7 @@ export function ConversationView({
         quizId: null,
         wordleDuelId: null,
         geoDuelId: null,
+        replyTo: replyId && replyingTo?.id === replyId ? replyingTo : null,
         system: null,
         summarizable: false,
         summaryBlocked: null,
@@ -149,17 +167,25 @@ export function ConversationView({
     });
   };
   const sendMessage = useMutation(api.messages.send).withOptimisticUpdate((store, args) =>
-    showOptimistically(store, "text", args.body.trim(), args.style ?? null),
+    showOptimistically(store, "text", args.body.trim(), args.style ?? null, null, args.replyTo),
   );
   const sendGif = useMutation(api.messages.sendGif).withOptimisticUpdate((store, args) =>
-    showOptimistically(store, "gif", args.url, null, args.query?.trim() || null),
+    showOptimistically(store, "gif", args.url, null, args.query?.trim() || null, args.replyTo),
   );
+  const scheduleMessage = useMutation(api.messages.schedule);
+  const scheduledCount = useQuery(api.messages.listScheduled, { conversationId })?.length ?? 0;
+  const [scheduling, setScheduling] = useState(false);
   const createUpload = useAction(api.media.createUpload);
   const sendAttachments = useMutation(api.messages.sendAttachments);
   const [upload, setUpload] = useState<{ name: string; percent: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [lightbox, setLightbox] = useState<LightboxItem | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>("media");
+  const openLibrary = (tab: LibraryTab) => {
+    setLibraryTab(tab);
+    setLibraryOpen(true);
+  };
   // Il drawer della partita vive accanto alla colonna della chat, che si restringe; la fila dei chip resta fuori.
   const { rowRef: chatRowRef, attachSlot, drawerSlot } = useDrawerSlot();
   // Un'anteprima che compare cambia l'altezza: se eri in fondo alla chat, resti in fondo.
@@ -187,6 +213,12 @@ export function ConversationView({
   const markRead = useMutation(api.conversations.markRead);
 
   const [draft, setDraft] = useState("");
+  /** Il messaggio a cui stai rispondendo: compare sopra il campo di scrittura e parte con il prossimo invio. */
+  const [replyingTo, setReplyingTo] = useState<ReplyRef | null>(null);
+  useEffect(() => {
+    setReplyingTo(null);
+    setScheduling(false);
+  }, [conversationId]);
   useEffect(() => {
     if (draft.trim() === "") {
       if (lastPing.current !== 0) {
@@ -316,11 +348,20 @@ export function ConversationView({
     setPicker(null);
     setError(null);
     stickToBottom.current = true;
+    const reply = replyingTo;
+    setReplyingTo(null);
     try {
-      await sendGif({ conversationId, url, query });
+      await sendGif({ conversationId, url, query, replyTo: reply?.id });
     } catch (e) {
+      setReplyingTo(reply);
       setError(t(errorKey(e)));
     }
+  }
+
+  function startReply(m: Parameters<typeof replyRefOf>[0]) {
+    setEditingId(null);
+    setReplyingTo(replyRefOf(m));
+    composerRef.current?.focus();
   }
 
   // `results` è dal più recente al più vecchio: per la lettura si inverte.
@@ -446,9 +487,15 @@ export function ConversationView({
   const [cardTarget, setCardTarget] = useState<string | null>(null);
   useEffect(() => {
     if (!cardTarget) return;
-    const card = document.querySelector(`[data-wordle-duel="${cardTarget}"], [data-geo-duel="${cardTarget}"]`);
+    const card = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-wordle-duel="${cardTarget}"], [data-geo-duel="${cardTarget}"], [data-message-id="${cardTarget}"]`,
+    );
     if (card) {
       card.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Il messaggio citato si illumina un attimo, per trovarlo a colpo d'occhio.
+      if (card.dataset.messageId) {
+        card.animate([{ backgroundColor: "var(--color-app-accent-soft)" }, { backgroundColor: "transparent" }], { duration: 1600, easing: "ease-out" });
+      }
       setCardTarget(null);
     } else if (status === "CanLoadMore") {
       loadOlder();
@@ -515,11 +562,14 @@ export function ConversationView({
   function stageFiles(files: File[]) {
     const next: PendingFile[] = [];
     let problem: string | null = null;
-    for (const file of files) {
+    for (const picked of files) {
       if (pending.length + next.length >= MAX_ATTACHMENTS) {
         problem = t("error.too_many_attachments");
         break;
       }
+      // Alcuni sistemi non danno il tipo dei documenti (o lo chiamano in un altro modo): lo si ricava dall'estensione.
+      const mime = normalizeMime(picked.type, picked.name);
+      const file = mime === picked.type ? picked : new File([picked], picked.name, { type: mime, lastModified: picked.lastModified });
       const check = classifyMedia(file.type, file.size);
       if (!check.ok) {
         problem = t(`error.${check.reason}`);
@@ -561,10 +611,11 @@ export function ConversationView({
         await uploadFile(uploadUrl, file, (percent) => setUpload({ name: label, percent }));
         files.push({ key, mime: file.type, size: file.size, name: file.name });
       }
-      await sendAttachments({ conversationId, body: caption, files });
+      await sendAttachments({ conversationId, body: caption, files, replyTo: replyingTo?.id });
       for (const p of staged) if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
       setPending([]);
       setDraft("");
+      setReplyingTo(null);
     } catch (e) {
       if (e instanceof Error && e.message.startsWith("upload_failed")) {
         console.error(e.message, "origin:", window.location.origin);
@@ -579,17 +630,43 @@ export function ConversationView({
     }
   }
 
-  /** Invia con `action`; se fallisce rimette il testo nel campo. */
-  async function post(action: () => Promise<unknown>, restore: string) {
+  /** Invia con `action` (che riceve il messaggio a cui rispondi); se fallisce rimette testo e risposta nel campo. */
+  async function post(action: (replyTo: Id<"messages"> | undefined) => Promise<unknown>, restore: string) {
+    const reply = replyingTo;
     setDraft("");
+    setReplyingTo(null);
     setError(null);
     stickToBottom.current = true;
     try {
-      await action();
+      await action(reply?.id);
     } catch (e) {
       setDraft(restore); // non perdere quello che avevi scritto
+      setReplyingTo(reply);
       setError(t(errorKey(e)));
     }
+  }
+
+  /** Programma il testo nel campo per `sendAt`: solo testo, anche con un formato (/code, /quote…). */
+  async function scheduleDraft(sendAt: number) {
+    setScheduling(false);
+    const body = draft.trim();
+    if (!body) return;
+    const parsed = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(body);
+    const name = parsed?.[1].toLowerCase();
+    if (pending.length > 0 || (name && !TEXT_STYLES.includes(name))) {
+      setError(t("schedule.onlyText"));
+      return;
+    }
+    const text = name ? (parsed?.[2] ?? "").trim() : body;
+    if (!text) {
+      setError(t("composer.commandNeedsText"));
+      return;
+    }
+    await post(
+      (replyTo) => scheduleMessage({ conversationId, body: text, style: name as TextStyle | undefined, replyTo, sendAt }),
+      body,
+    );
+    composerRef.current?.focus();
   }
 
   async function submit() {
@@ -615,7 +692,7 @@ export function ConversationView({
         setError(t("composer.commandNeedsText"));
         return;
       }
-      await post(() => sendMessage({ conversationId, body: arg, style: name as TextStyle }), body);
+      await post((replyTo) => sendMessage({ conversationId, body: arg, style: name as TextStyle, replyTo }), body);
       return;
     }
     if (name && DIRECT_ONLY.has(name) && isGroup) {
@@ -691,7 +768,7 @@ export function ConversationView({
       return;
     }
     // Comando sconosciuto: si invia come testo normale.
-    await post(() => sendMessage({ conversationId, body }), body);
+    await post((replyTo) => sendMessage({ conversationId, body, replyTo }), body);
   }
 
   // Freccia su/giù con il campo vuoto: scorre gli ultimi 10 messaggi di testo che hai inviato.
@@ -741,6 +818,11 @@ export function ConversationView({
       }
     }
     if (suggestions.length === 0 && browseHistory(e)) return;
+    if (e.key === "Escape" && replyingTo) {
+      e.preventDefault();
+      setReplyingTo(null);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       historyPos.current = -1;
@@ -775,7 +857,7 @@ export function ConversationView({
           aria-label={t("library.open")}
           title={t("library.open")}
           aria-pressed={libraryOpen}
-          onClick={() => setLibraryOpen((o) => !o)}
+          onClick={() => (libraryOpen ? setLibraryOpen(false) : openLibrary("media"))}
           className={cn(
             "flex size-8 shrink-0 items-center justify-center rounded-lg text-app-text-muted hover:bg-app-field hover:text-app-text",
             libraryOpen && "bg-app-field text-app-text",
@@ -787,7 +869,9 @@ export function ConversationView({
       )}
 
       {profileId && <ProfileModal profileId={profileId} onClose={() => setProfileId(null)} />}
-      {libraryOpen && <MediaLibrary conversationId={conversationId} onOpenMedia={setLightbox} onClose={() => setLibraryOpen(false)} />}
+      {libraryOpen && (
+        <MediaLibrary conversationId={conversationId} initialTab={libraryTab} onOpenMedia={setLightbox} onClose={() => setLibraryOpen(false)} />
+      )}
 
       {/* Messaggi e campo di scrittura restano montati (così non si perde la posizione) ma nascosti mentre si guarda l'elenco. */}
       <div className={cn("flex min-h-0 flex-1 flex-col", libraryOpen && "hidden")}>
@@ -802,7 +886,7 @@ export function ConversationView({
               type="button"
               aria-label={t("library.open")}
               title={t("library.open")}
-              onClick={() => setLibraryOpen(true)}
+              onClick={() => openLibrary("media")}
               className="pointer-events-auto absolute top-0 right-0 flex size-9 items-center justify-center rounded-full border border-app-border bg-app-panel/90 text-app-text-muted shadow-md backdrop-blur hover:bg-app-field hover:text-app-text"
             >
               <Images className="size-[18px]" strokeWidth={1.9} />
@@ -863,11 +947,14 @@ export function ConversationView({
                 editingId !== m._id &&
                 !(m.kind === "text" && m.style === null && (isOnlyEmbed(m.body) || (htmlEmbed(m.body) && htmlEmbed(m.body)!.rest === "")));
           const hoverTime = !row.head && hasText ? time(m._creationTime) : undefined;
+          // I messaggi ancora in viaggio (id provvisorio con "-") non si possono citare.
+          const canReply = !m._id.includes("-");
 
           return (
             <div
               key={m._id}
               data-testid="message"
+              data-message-id={m._id}
               className={cn("group relative flex gap-3", row.head ? "mt-[18px]" : "mt-0.5")}
             >
               <div className="relative w-[38px] shrink-0">
@@ -892,6 +979,7 @@ export function ConversationView({
                 <ReactionToolbar
                   messageId={m._id}
                   onError={setError}
+                  onReply={() => startReply(m)}
                   onEdit={m.mine && m.kind === "text" && isEditableStyle(m.style) ? () => setEditingId(m._id) : undefined}
                   onDelete={m.mine && m.kind !== "ai" && m.kind !== "game" ? () => void deleteMessage(m._id) : undefined}
                   pin={
@@ -922,6 +1010,7 @@ export function ConversationView({
                     <span className="ml-1.5 text-xs text-app-text-dim">{time(m._creationTime)}</span>
                   </div>
                 )}
+                <ReplyBlock reply={m.replyTo} onJump={(id) => setCardTarget(id)}>
                 {isAi ? (
                   m.askStatus ? (
                     <AskCard status={m.askStatus} body={m.body} command={m.askCommand ?? "ask"} />
@@ -943,11 +1032,32 @@ export function ConversationView({
                 ) : m.kind === "media" && m.attachments.length > 0 ? (
                   <div>
                     {m.body && (
-                      <MessageBody style={null} body={m.body} authorName={m.authorName} edited={false} hoverTime={hoverTime} className={row.head ? "mt-[3px]" : undefined} />
+                      <MessageBody style={null} body={m.body} authorName={m.authorName} edited={false} hoverTime={hoverTime} onReply={canReply ? () => startReply(m) : undefined} className={row.head ? "mt-[3px]" : undefined} />
                     )}
                     <div className="mt-1 flex flex-wrap gap-2">
                       {m.attachments.map((a, i) => {
                         const single = m.attachments.length === 1;
+                        if (a.type === "file") {
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              title={t("chat.download")}
+                              onClick={() => void openLink(a.url)}
+                              className="flex w-[min(300px,100%)] items-center gap-3 rounded-xl border-2 border-app-border bg-app-field px-3 py-2.5 text-left hover:border-app-border-strong"
+                            >
+                              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-app-accent-soft text-app-accent-text">
+                                <FileText className="size-5" strokeWidth={1.9} />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-bold text-app-text-strong">{a.name}</span>
+                                <span className="block text-xs text-app-text-muted">
+                                  {(/\.([A-Za-z0-9]+)$/.exec(a.name)?.[1] ?? "").toUpperCase()} · {formatSize(a.size, locale)}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        }
                         return a.type === "image" ? (
                           <MinimizableMedia key={i}>
                           <div className={cn("w-fit overflow-hidden rounded-xl border-2 border-app-text-dim/45 bg-app-field p-1 shadow-md", single ? "max-w-[min(420px,100%)]" : "max-w-[min(260px,100%)]")}>
@@ -1016,11 +1126,13 @@ export function ConversationView({
                       authorName={m.authorName}
                       edited={!!m.editedAt}
                       hoverTime={hoverTime}
-                      className={row.head ? "mt-[3px]" : undefined}
+                      onReply={canReply ? () => startReply(m) : undefined}
+                      className={row.head && !m.replyTo ? "mt-[3px]" : undefined}
                     />
                     )
                   )
                 )}
+                </ReplyBlock>
                 {editingId !== m._id &&
                   (m.kind === "media" || (m.kind === "text" && (m.style === null || m.style === "me" || m.style === "quote"))) &&
                   (htmlEmbed(m.body) ? [] : previewLinks(m.body)).map((href) => (
@@ -1104,7 +1216,7 @@ export function ConversationView({
                   <img src={p.previewUrl} alt={p.file.name} className="size-20 rounded-xl object-cover" />
                 ) : (
                   <div className="flex size-20 flex-col items-center justify-center gap-1 rounded-xl bg-app-field px-1.5 text-app-text-muted">
-                    <Film className="size-6" />
+                    {p.file.type.startsWith("video/") ? <Film className="size-6" /> : <FileText className="size-6" />}
                     <span className="w-full truncate text-center text-[10px]">{p.file.name}</span>
                   </div>
                 )}
@@ -1121,12 +1233,34 @@ export function ConversationView({
             ))}
           </div>
         )}
-        <div className="h-4 truncate px-2 text-xs leading-4 text-app-text-muted italic" aria-live="polite">
+        {/* A destra, sopra il campo, c'è la linguetta dei messaggi programmati: chi sta scrivendo si ferma prima. */}
+        <div className={cn("h-4 truncate px-2 text-xs leading-4 text-app-text-muted italic", scheduledCount > 0 && "pr-52")} aria-live="polite">
           {typingNames.length === 1 && t("chat.typing.one", { name: typingNames[0] })}
           {typingNames.length === 2 && t("chat.typing.two", { a: typingNames[0], b: typingNames[1] })}
           {typingNames.length > 2 && t("chat.typing.many")}
         </div>
-        <div className="relative flex items-end gap-1 rounded-2xl border border-app-border bg-app-bg p-1.5">
+        {/* Il riquadro del campo: con una risposta in corso la citazione ne è la parte alta, un blocco solo col testo. */}
+        <div
+          className={cn(
+            "group/box relative rounded-2xl border bg-app-bg transition-colors",
+            replyingTo ? "border-app-accent/60 focus-within:border-app-accent" : "border-app-border",
+          )}
+        >
+        <ScheduledBadge
+          count={scheduledCount}
+          onOpen={() => openLibrary("scheduled")}
+          className={replyingTo ? "border-app-accent/60 group-focus-within/box:border-app-accent" : "border-app-border"}
+        />
+        {replyingTo && (
+          <ReplyComposerBar
+            reply={replyingTo}
+            onCancel={() => {
+              setReplyingTo(null);
+              composerRef.current?.focus();
+            }}
+          />
+        )}
+        <div className="flex items-end gap-1 p-1.5">
           {suggestions.length > 0 && (
             <div role="listbox" className="absolute right-0 bottom-full left-0 z-30 mb-2 overflow-hidden rounded-xl border border-app-border-strong bg-app-panel p-1 shadow-xl">
               {suggestions.map((c, i) => (
@@ -1291,6 +1425,23 @@ export function ConversationView({
           >
             GIF
           </button>
+          <div className="shrink-0">
+            {scheduling && <SchedulePopover onPick={(at) => void scheduleDraft(at)} onClose={() => setScheduling(false)} />}
+            <button
+              type="button"
+              aria-label={t("schedule.button")}
+              title={t("schedule.button")}
+              aria-expanded={scheduling}
+              disabled={draft.trim().length === 0 || pending.length > 0}
+              onClick={() => setScheduling((o) => !o)}
+              className={cn(
+                "flex size-11 items-center justify-center rounded-xl text-app-text-muted hover:bg-app-field hover:text-app-text disabled:opacity-40 disabled:hover:bg-transparent",
+                scheduling && "bg-app-field text-app-text",
+              )}
+            >
+              <Clock className="size-5" strokeWidth={1.9} />
+            </button>
+          </div>
           <button
             type="button"
             aria-label={t("chat.send")}
@@ -1300,6 +1451,7 @@ export function ConversationView({
           >
             <Send className="size-5" strokeWidth={2} />
           </button>
+        </div>
         </div>
       </footer>
       </div>

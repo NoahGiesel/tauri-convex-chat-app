@@ -184,6 +184,8 @@ export default defineSchema({
     lastReadAt: v.number(),
     /** Copia di `conversations.lastMessageAt`, per ordinare la lista chat di ogni utente. */
     lastMessageAt: v.number(),
+    /** Chat silenziata fino a questo istante (niente notifiche né suono); `MUTED_FOREVER` = finché non la riattivi. */
+    mutedUntil: v.optional(v.number()),
   })
     .index("by_profile_and_lastMessageAt", ["profileId", "lastMessageAt"])
     .index("by_conversation", ["conversationId"])
@@ -223,7 +225,8 @@ export default defineSchema({
       v.array(
         v.object({
           key: v.string(),
-          type: v.union(v.literal("image"), v.literal("video")),
+          /** "file": documento da scaricare (PDF, zip, Office…), senza anteprima. */
+          type: v.union(v.literal("image"), v.literal("video"), v.literal("file")),
           mime: v.string(),
           size: v.number(),
           name: v.string(),
@@ -252,6 +255,8 @@ export default defineSchema({
     ),
     /** Testo del messaggio; per `kind: "gif"` è l'indirizzo della GIF (solo GIPHY). */
     body: v.string(),
+    /** Il messaggio a cui questo risponde (della stessa chat); può essere stato eliminato nel frattempo. */
+    replyTo: v.optional(v.id("messages")),
     /** Per i riassunti: il messaggio (link o testo lungo) che è stato riassunto. */
     summaryOf: v.optional(v.id("messages")),
     /** Per i riassunti: "pending" mentre il modello lavora (il testo è ancora vuoto), poi "done". */
@@ -292,6 +297,18 @@ export default defineSchema({
     .index("by_conversation_and_kind", ["conversationId", "kind"])
     .index("by_conversation_and_hasLink", ["conversationId", "hasLink"])
     .index("by_summaryOf", ["summaryOf"]),
+
+  /** Messaggi di testo programmati: li invia `messages.deliverScheduled` all'ora scelta, poi la riga sparisce. */
+  scheduledMessages: defineTable({
+    conversationId: v.id("conversations"),
+    authorId: v.id("profiles"),
+    body: v.string(),
+    style: v.optional(v.union(v.literal("me"), v.literal("code"), v.literal("pre"), v.literal("spoiler"), v.literal("quote"))),
+    replyTo: v.optional(v.id("messages")),
+    sendAt: v.number(),
+    /** Il lavoro che lo invierà; manca solo per un istante, mentre la riga viene creata. */
+    jobId: v.optional(v.id("_scheduled_functions")),
+  }).index("by_conversation_and_author_and_sendAt", ["conversationId", "authorId", "sendAt"]),
 
   /** Partite 1 contro 1 (sasso-carta-forbici al meglio di 3) giocate in una chat diretta. */
   games: defineTable({

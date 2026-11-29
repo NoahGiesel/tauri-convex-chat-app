@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { avatarUrl, fail, getProfile, requireMember, requireProfile } from "./model";
 import { MAX_REACTIONS_PER_MESSAGE } from "./reactions";
 import { internal } from "./_generated/api";
@@ -15,6 +15,29 @@ const MAX_TEXT = 50_000; // messaggi di testo (anche molto lunghi, da riassumere
 const SUMMARIZABLE_MIN_LENGTH = 10_000;
 const MAX_MEMBERS = 50;
 const MAX_GIF_URL = 500;
+const MAX_REPLY_PREVIEW = 140;
+/** Un messaggio si programma da un minuto a un anno nel futuro, al massimo 50 per chat e persona. */
+const MIN_SCHEDULE_MS = 60 * 1000;
+const MAX_SCHEDULE_MS = 365 * 24 * 60 * 60 * 1000;
+const MAX_SCHEDULED = 50;
+
+const textStyle = v.union(v.literal("me"), v.literal("code"), v.literal("pre"), v.literal("spoiler"), v.literal("quote"));
+
+/** Si risponde solo a un messaggio della stessa chat (non alle righe di sistema). */
+async function checkReply(ctx: MutationCtx, conversationId: Id<"conversations">, replyTo: Id<"messages"> | undefined) {
+  if (replyTo === undefined) return undefined;
+  const original = await ctx.db.get("messages", replyTo);
+  if (!original || original.conversationId !== conversationId || original.kind === "system") throw fail("message_not_found");
+  return replyTo;
+}
+
+/** Testo di un messaggio, ripulito e controllato. */
+function checkText(raw: string) {
+  const body = raw.trim();
+  if (body.length === 0) throw fail("message_empty");
+  if (body.length > MAX_TEXT) throw fail("message_too_long");
+  return body;
+}
 
 /** Salva il messaggio e aggiorna ordinamento e non letti di ogni membro. */
 async function postMessage(
@@ -27,9 +50,21 @@ async function postMessage(
   media?: Doc<"messages">["media"],
   attachments?: Doc<"messages">["attachments"],
   gifQuery?: string,
+  replyTo?: Id<"messages">,
 ) {
   const now = Date.now();
-  const messageId = await ctx.db.insert("messages", { conversationId, authorId: me._id, kind, body, style, media, attachments, gifQuery, hasLink: carriesLinks(kind, style, body) ? true : undefined });
+  const messageId = await ctx.db.insert("messages", {
+    conversationId,
+    authorId: me._id,
+    kind,
+    body,
+    style,
+    media,
+    attachments,
+    gifQuery,
+    replyTo,
+    hasLink: carriesLinks(kind, style, body) ? true : undefined,
+  });
   await ctx.db.patch("conversations", conversationId, { lastMessageAt: now });
 
   // Aggiorna l'ordinamento della lista chat di ogni membro; per chi scrive il messaggio è già letto.
@@ -113,6 +148,22 @@ export const list = query({
       // Link o testo molto lungo: si può chiedere un riassunto (una sola volta per messaggio).
       const summarizable =
         message.kind === "text" && message.style !== "random" && message.style !== "flip" && (message.hasLink === true || message.body.length >= SUMMARIZABLE_MIN_LENGTH);
+      // La risposta mostra sopra di sé chi ha scritto il messaggio citato e il suo inizio.
+      let replyTo = null;
+      if (message.replyTo) {
+        const original = await ctx.db.get("messages", message.replyTo);
+        replyTo = original
+          ? {
+              id: original._id,
+              deleted: false,
+              authorName: original.authorId ? await nameOf(original.authorId) : null, // null = AI
+              kind: original.kind,
+              style: original.style ?? null,
+              body: (original.kind === "media" && !original.attachments ? "" : original.body).slice(0, MAX_REPLY_PREVIEW),
+              attachment: original.attachments?.[0]?.type ?? original.media?.type ?? null,
+            }
+          : { id: message.replyTo, deleted: true, authorName: null, kind: null, style: null, body: "", attachment: null };
+      }
       const nowMs = Date.now();
       const summarized = summarizable
         ? blocksNewSummary(await ctx.db.query("messages").withIndex("by_summaryOf", (q) => q.eq("summaryOf", message._id)).order("desc").first(), nowMs)
@@ -138,6 +189,7 @@ export const list = query({
         quizId: message.quizId ?? null,
         wordleDuelId: message.wordleDuelId ?? null,
         geoDuelId: message.geoDuelId ?? null,
+        replyTo,
         /** Per le righe di sistema: chi, cosa e quale squadra; il client le scrive nella sua lingua. */
         system: message.system
           ? { action: message.system.action, name: await nameOf(message.system.profileId), teamName: message.system.teamName }
@@ -151,7 +203,7 @@ export const list = query({
         askCommand: message.askOf ? (message.askCommand ?? ("ask" as const)) : null,
         attachments: await Promise.all(
           (message.attachments ?? (message.media ? [{ ...message.media, name: message.body }] : [])).map(async (a) => ({
-            url: await signedReadUrl(a.key),
+            url: await signedReadUrl(a.key, a.type === "file" ? { name: a.name, inline: a.mime === "application/pdf" } : undefined),
             type: a.type,
             size: a.size,
             name: a.name,
@@ -169,31 +221,29 @@ export const send = mutation({
     conversationId: v.id("conversations"),
     body: v.string(),
     /** Formato scelto con un comando: /me, /code, /pre, /spoiler, /quote. */
-    style: v.optional(
-      v.union(v.literal("me"), v.literal("code"), v.literal("pre"), v.literal("spoiler"), v.literal("quote")),
-    ),
+    style: v.optional(textStyle),
+    /** Il messaggio a cui si risponde. */
+    replyTo: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
     await requireMember(ctx, args.conversationId, me._id);
-
-    const body = args.body.trim();
-    if (body.length === 0) throw fail("message_empty");
-    if (body.length > MAX_TEXT) throw fail("message_too_long");
-
-    return await postMessage(ctx, me, args.conversationId, "text", body, args.style);
+    const body = checkText(args.body);
+    const replyTo = await checkReply(ctx, args.conversationId, args.replyTo);
+    return await postMessage(ctx, me, args.conversationId, "text", body, args.style, undefined, undefined, undefined, replyTo);
   },
 });
 
 /** Invia una GIF scelta da GIPHY. */
 export const sendGif = mutation({
-  args: { conversationId: v.id("conversations"), url: v.string(), query: v.optional(v.string()) },
+  args: { conversationId: v.id("conversations"), url: v.string(), query: v.optional(v.string()), replyTo: v.optional(v.id("messages")) },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
     await requireMember(ctx, args.conversationId, me._id);
     if (!isGiphyUrl(args.url)) throw fail("invalid_gif");
     const query = args.query?.trim().slice(0, 100) || undefined;
-    return await postMessage(ctx, me, args.conversationId, "gif", args.url, undefined, undefined, undefined, query);
+    const replyTo = await checkReply(ctx, args.conversationId, args.replyTo);
+    return await postMessage(ctx, me, args.conversationId, "gif", args.url, undefined, undefined, undefined, query, replyTo);
   },
 });
 
@@ -210,9 +260,7 @@ export const edit = mutation({
       throw fail("cannot_edit");
     }
 
-    const body = args.body.trim();
-    if (body.length === 0) throw fail("message_empty");
-    if (body.length > MAX_TEXT) throw fail("message_too_long");
+    const body = checkText(args.body);
     if (body === message.body) return;
 
     await ctx.db.patch("messages", message._id, {
@@ -289,6 +337,7 @@ export const sendAttachments = mutation({
     conversationId: v.id("conversations"),
     body: v.string(),
     files: v.array(v.object({ key: v.string(), mime: v.string(), size: v.number(), name: v.string() })),
+    replyTo: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
@@ -308,6 +357,144 @@ export const sendAttachments = mutation({
       return { key: f.key, type: check.type, mime: f.mime, size: f.size, name: f.name.trim().slice(0, 120) || "file" };
     });
     if (new Set(attachments.map((a) => a.key)).size !== attachments.length) throw fail("invalid_media");
-    return await postMessage(ctx, me, args.conversationId, "media", caption, undefined, undefined, attachments);
+    const replyTo = await checkReply(ctx, args.conversationId, args.replyTo);
+    return await postMessage(ctx, me, args.conversationId, "media", caption, undefined, undefined, attachments, undefined, replyTo);
+  },
+});
+
+/** L'ora di un messaggio programmato: da un minuto a un anno da adesso. */
+function checkSendAt(sendAt: number) {
+  const now = Date.now();
+  if (!Number.isFinite(sendAt) || sendAt < now + MIN_SCHEDULE_MS || sendAt > now + MAX_SCHEDULE_MS) throw fail("invalid_schedule_time");
+  return sendAt;
+}
+
+/** Un mio messaggio programmato, o l'errore se non c'è più (già partito o annullato) o non è mio. */
+async function myScheduled(ctx: MutationCtx, id: Id<"scheduledMessages">) {
+  const me = await requireProfile(ctx);
+  const row = await ctx.db.get("scheduledMessages", id);
+  if (!row || row.authorId !== me._id) throw fail("message_not_found");
+  return row;
+}
+
+/** Invia il messaggio programmato e toglie la riga, se chi l'ha scritto è ancora nella chat. */
+async function deliver(ctx: MutationCtx, row: Doc<"scheduledMessages">) {
+  await ctx.db.delete("scheduledMessages", row._id);
+  const me = await ctx.db.get("profiles", row.authorId);
+  const conversation = await ctx.db.get("conversations", row.conversationId);
+  const member = await ctx.db
+    .query("members")
+    .withIndex("by_conversation_and_profile", (q) => q.eq("conversationId", row.conversationId).eq("profileId", row.authorId))
+    .unique();
+  if (!me || !conversation || !member) return null;
+  // Se il messaggio citato è stato eliminato nel frattempo, parte comunque, senza citazione.
+  const original = row.replyTo ? await ctx.db.get("messages", row.replyTo) : null;
+  return await postMessage(ctx, me, row.conversationId, "text", row.body, row.style, undefined, undefined, undefined, original ? row.replyTo : undefined);
+}
+
+/** Programma un messaggio di testo: parte da solo all'ora scelta (`sendAt`, in millisecondi). */
+export const schedule = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    body: v.string(),
+    style: v.optional(textStyle),
+    replyTo: v.optional(v.id("messages")),
+    sendAt: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const me = await requireProfile(ctx);
+    await requireMember(ctx, args.conversationId, me._id);
+    const body = checkText(args.body);
+    const replyTo = await checkReply(ctx, args.conversationId, args.replyTo);
+    checkSendAt(args.sendAt);
+    const queued = await ctx.db
+      .query("scheduledMessages")
+      .withIndex("by_conversation_and_author_and_sendAt", (q) => q.eq("conversationId", args.conversationId).eq("authorId", me._id))
+      .take(MAX_SCHEDULED);
+    if (queued.length >= MAX_SCHEDULED) throw fail("too_many_scheduled");
+
+    const id = await ctx.db.insert("scheduledMessages", {
+      conversationId: args.conversationId,
+      authorId: me._id,
+      body,
+      style: args.style,
+      replyTo,
+      sendAt: args.sendAt,
+    });
+    const jobId = await ctx.scheduler.runAt(args.sendAt, internal.messages.deliverScheduled, { id });
+    await ctx.db.patch("scheduledMessages", id, { jobId });
+    return id;
+  },
+});
+
+/** I miei messaggi programmati in questa chat, dal primo che partirà. */
+export const listScheduled = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const me = await getProfile(ctx);
+    if (!me) return [];
+    const rows = await ctx.db
+      .query("scheduledMessages")
+      .withIndex("by_conversation_and_author_and_sendAt", (q) => q.eq("conversationId", args.conversationId).eq("authorId", me._id))
+      .take(MAX_SCHEDULED);
+    const page = [];
+    for (const r of rows) {
+      // Per una risposta: a chi risponde, così nella lista si capisce.
+      const original = r.replyTo ? await ctx.db.get("messages", r.replyTo) : null;
+      const replyToName = original ? (original.authorId ? ((await ctx.db.get("profiles", original.authorId))?.name ?? "?") : "AI") : null;
+      page.push({ _id: r._id, body: r.body, style: r.style ?? null, sendAt: r.sendAt, replyToName });
+    }
+    return page;
+  },
+});
+
+/** Cambia il testo e/o l'ora di un mio messaggio programmato. */
+export const updateScheduled = mutation({
+  args: { id: v.id("scheduledMessages"), body: v.optional(v.string()), sendAt: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const row = await myScheduled(ctx, args.id);
+    const body = args.body === undefined ? row.body : checkText(args.body);
+    if (args.sendAt === undefined || args.sendAt === row.sendAt) {
+      await ctx.db.patch("scheduledMessages", row._id, { body });
+      return;
+    }
+    const sendAt = checkSendAt(args.sendAt);
+    if (row.jobId) await ctx.scheduler.cancel(row.jobId);
+    const jobId = await ctx.scheduler.runAt(sendAt, internal.messages.deliverScheduled, { id: row._id });
+    await ctx.db.patch("scheduledMessages", row._id, { body, sendAt, jobId });
+  },
+});
+
+/** Invia subito un mio messaggio programmato, senza aspettare l'ora. */
+export const sendScheduledNow = mutation({
+  args: { id: v.id("scheduledMessages") },
+  handler: async (ctx, args) => {
+    const row = await myScheduled(ctx, args.id);
+    await requireMember(ctx, row.conversationId, row.authorId);
+    if (row.jobId) await ctx.scheduler.cancel(row.jobId);
+    return await deliver(ctx, row);
+  },
+});
+
+/** Annulla un mio messaggio programmato prima che parta. */
+export const cancelScheduled = mutation({
+  args: { id: v.id("scheduledMessages") },
+  handler: async (ctx, args) => {
+    const me = await requireProfile(ctx);
+    const row = await ctx.db.get("scheduledMessages", args.id);
+    if (!row) return; // già partito o annullato
+    if (row.authorId !== me._id) throw fail("message_not_found");
+    if (row.jobId) await ctx.scheduler.cancel(row.jobId);
+    await ctx.db.delete("scheduledMessages", row._id);
+  },
+});
+
+/** All'ora scelta: invia il messaggio programmato, se chi l'ha scritto è ancora nella chat. */
+export const deliverScheduled = internalMutation({
+  args: { id: v.id("scheduledMessages") },
+  handler: async (ctx, args): Promise<null> => {
+    const row = await ctx.db.get("scheduledMessages", args.id);
+    if (row) await deliver(ctx, row);
+    return null;
   },
 });

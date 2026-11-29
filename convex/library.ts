@@ -36,7 +36,8 @@ export const media = query({
 
     const page = [];
     for (const m of result.page) {
-      const files = m.attachments ?? (m.media ? [{ ...m.media, name: m.body }] : []);
+      // I documenti non hanno anteprima: nella griglia di foto e video non compaiono.
+      const files = (m.attachments ?? (m.media ? [{ ...m.media, name: m.body }] : [])).flatMap((a) => (a.type === "file" ? [] : [{ ...a, type: a.type }]));
       page.push({
         _id: m._id,
         _creationTime: m._creationTime,

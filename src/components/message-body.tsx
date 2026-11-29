@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Reply } from "lucide-react";
 import { useI18n } from "@/i18n/i18n-provider";
 import { SourceLink } from "@/components/source-link";
 import { openLink, splitLinks } from "@/lib/links";
@@ -18,6 +19,8 @@ interface Props {
   edited: boolean;
   /** Orario mostrato in fondo al testo solo al passaggio del mouse sul messaggio. */
   hoverTime?: string;
+  /** "Rispondi" semitrasparente in fondo al testo, visibile al passaggio del mouse sul messaggio. */
+  onReply?: () => void;
   className?: string;
 }
 
@@ -212,13 +215,27 @@ function emojiSize(body: string): string | false {
   return n === 1 ? "text-[60px] leading-none" : n > 1 && "text-[24px] leading-tight";
 }
 
-function MessageBodyContent({ style, body, authorName, edited, hoverTime, className }: Props) {
+function MessageBodyContent({ style, body, authorName, edited, hoverTime, onReply, className }: Props) {
   const { t } = useI18n();
-  const time: ReactNode = hoverTime ? (
-    <span className="invisible ml-1.5 align-baseline font-sans text-[11px] leading-none whitespace-nowrap text-app-text-dim not-italic select-none group-hover:visible">
-      {hoverTime}
-    </span>
-  ) : null;
+  const time: ReactNode = (
+    <>
+      {hoverTime && (
+        <span className="invisible ml-1.5 align-baseline font-sans text-[11px] leading-none whitespace-nowrap text-app-text-dim not-italic select-none group-hover:visible">
+          {hoverTime}
+        </span>
+      )}
+      {onReply && (
+        <button
+          type="button"
+          onClick={onReply}
+          className="invisible ml-2 inline-flex items-center gap-1 rounded-md px-1 align-baseline font-sans text-[12px] leading-none font-semibold whitespace-nowrap text-app-text-muted not-italic opacity-50 transition-opacity select-none group-hover:visible hover:text-app-accent-text hover:opacity-100 focus-visible:visible focus-visible:opacity-100"
+        >
+          <Reply className="size-3.5 self-center" strokeWidth={2.2} />
+          {t("chat.reply")}
+        </button>
+      )}
+    </>
+  );
   const suffix: ReactNode = (
     <>
       {edited && <span className="ml-1.5 font-sans text-xs text-app-text-dim not-italic">{t("chat.edited")}</span>}

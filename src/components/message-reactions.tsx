@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
-import { Loader2, Pencil, Pin, PinOff, Sparkles, SmilePlus, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Pin, PinOff, Reply, Sparkles, SmilePlus, Trash2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { EmojiPanel } from "@/components/emoji-gif-picker";
@@ -67,6 +67,7 @@ export function ReactionChips({
 export function ReactionToolbar({
   messageId,
   onError,
+  onReply,
   onEdit,
   onDelete,
   onSummarize,
@@ -74,6 +75,8 @@ export function ReactionToolbar({
 }: {
   messageId: Id<"messages">;
   onError: (text: string) => void;
+  /** Rispondi a questo messaggio (lo cita nel campo di scrittura). */
+  onReply?: () => void;
   /** Presente solo sui propri messaggi di testo. */
   onEdit?: () => void;
   /** Presente sui propri messaggi di testo e GIF; chiede conferma prima di eliminare. */
@@ -131,6 +134,17 @@ export function ReactionToolbar({
           </button>
         ))}
         <span className="mx-0.5 h-4 w-px bg-app-border" />
+        {onReply && (
+          <button
+            type="button"
+            aria-label={t("chat.reply")}
+            title={t("chat.reply")}
+            onClick={onReply}
+            className="flex size-7 items-center justify-center rounded-md text-app-text-muted hover:bg-app-field hover:text-app-text"
+          >
+            <Reply className="size-4" strokeWidth={1.9} />
+          </button>
+        )}
         {onEdit && (
           <button
             type="button"
