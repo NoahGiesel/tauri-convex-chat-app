@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.41",
     items: {
       en: [
         "Wordle Duel: you choose where to play your Run (chat sidebar or separate window) only the first time; after that every Run opens there right away. You can change it in Settings › Preferences",
