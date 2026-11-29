@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ExternalLink, PanelRight, X } from "lucide-react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -6,6 +7,8 @@ import { useI18n } from "@/i18n/i18n-provider";
 import { errorKey } from "@/lib/errors";
 import { outlineButtonClass } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
+import { closeThisWindow, openRunWindow, requestDock } from "@/lib/popout";
+import { rememberWindow, undockRun } from "@/lib/wordle-dock";
 import { WORDLE_LANGUAGE_NAME, formatHoursMinutes, formatMinutesSeconds } from "@/lib/wordle";
 import type { MessageKey } from "@/i18n/en";
 import { MAX_GUESSES, WORD_LENGTH, isLetterOf } from "../../../convex/wordleRules";
@@ -21,10 +24,23 @@ const END_LINE: Record<"timeout" | "missed" | "gaveUp", MessageKey> = {
   gaveUp: "wordle.endGaveUp",
 };
 
-/** La finestra della Run: Run timer, griglia, tastiera, Give up e il riepilogo a fine Run. */
-export function WordleRunWindow({ duelId: rawId }: { duelId: string }) {
+/**
+ * La Run: Run timer, griglia, tastiera, Give up e il riepilogo a fine Run. Sta nella sua finestra oppure,
+ * con `embedded`, nel pannello a destra della chat; un pulsante la sposta dall'una all'altro.
+ */
+export function WordleRunWindow({
+  duelId: rawId,
+  conversationId = null,
+  embedded = false,
+}: {
+  duelId: string;
+  /** La chat del Duel: serve per spostare la Run tra pannello e finestra. */
+  conversationId?: string | null;
+  embedded?: boolean;
+}) {
   const duelId = rawId as Id<"wordleDuels">;
   const { t } = useI18n();
+  const shellRef = useRef<HTMLDivElement>(null);
   const data = useQuery(api.wordleDuels.myRun, { duelId });
   const openRun = useMutation(api.wordleDuels.openRun);
   const guess = useMutation(api.wordleDuels.guess);
@@ -38,8 +54,8 @@ export function WordleRunWindow({ duelId: rawId }: { duelId: string }) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    document.title = t("wordle.title");
-  }, [t]);
+    if (!embedded) document.title = t("wordle.title");
+  }, [t, embedded]);
 
   // Aprire la finestra è aprire la Run: da qui parte il Run timer (la mutazione non fa nulla se è già aperta).
   const needsOpening = data?.status === "open" && data.run === null;
@@ -98,6 +114,8 @@ export function WordleRunWindow({ duelId: rawId }: { duelId: string }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      // Nel pannello si scrive nella Run solo se non si sta scrivendo altrove (per esempio nel campo del messaggio).
+      if (embedded && e.target !== document.body && !shellRef.current?.contains(e.target as Node)) return;
       const key = e.key === "Enter" || e.key === "Backspace" ? e.key : e.key.toLowerCase();
       if (key !== "Enter" && key !== "Backspace" && !/^[a-z]$/.test(key)) return;
       e.preventDefault();
@@ -105,17 +123,54 @@ export function WordleRunWindow({ duelId: rawId }: { duelId: string }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [press]);
+  }, [press, embedded]);
 
-  if (data === undefined) return <Shell>{null}</Shell>;
-  if (data === null) return <Shell><p className="text-sm text-app-text-muted">{t("error.game_closed")}</p></Shell>;
+  const popOut = async () => {
+    if (!conversationId) return;
+    if (await openRunWindow(duelId, t("wordle.title"), conversationId)) {
+      rememberWindow(duelId);
+      undockRun(conversationId, "window");
+    }
+  };
+  const dock = async () => {
+    if (!conversationId) return;
+    await requestDock({ conversationId, duelId });
+    closeThisWindow();
+  };
+  const toolbar = conversationId && (
+    <div className="flex w-full items-center justify-end gap-1">
+      {embedded ? (
+        <>
+          <ToolButton label={t("wordle.popOut")} onClick={() => void popOut()}>
+            <ExternalLink className="size-4" strokeWidth={2} />
+          </ToolButton>
+          <ToolButton label={t("wordle.closePanel")} onClick={() => undockRun(conversationId, "sidebar")}>
+            <X className="size-4" strokeWidth={2.2} />
+          </ToolButton>
+        </>
+      ) : (
+        <ToolButton label={t("wordle.dock")} onClick={() => void dock()} withText>
+          <PanelRight className="size-4" strokeWidth={2} />
+        </ToolButton>
+      )}
+    </div>
+  );
+  const shell = (children: React.ReactNode) => (
+    <Shell embedded={embedded} innerRef={shellRef}>
+      {toolbar}
+      {children}
+    </Shell>
+  );
+
+  if (data === undefined) return shell(null);
+  if (data === null) return shell(<p className="text-sm text-app-text-muted">{t("error.game_closed")}</p>);
 
   const serverNow = now + offset.current;
   const left = run ? Math.max(0, run.endsAt - serverNow) : data.runMinutes * 60_000;
   const guesses = run?.guesses ?? [];
 
-  return (
-    <Shell>
+  return shell(
+    <>
       <div className="flex w-full items-center justify-between gap-2">
         <span className="rounded-md bg-app-field px-2 py-0.5 text-[11px] font-bold text-app-text-muted">
           {WORDLE_LANGUAGE_NAME[data.language]} · {guesses.length}/{MAX_GUESSES}
@@ -187,13 +242,39 @@ export function WordleRunWindow({ duelId: rawId }: { duelId: string }) {
           )}
         </div>
       )}
-    </Shell>
+    </>,
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function ToolButton({ label, onClick, withText = false, children }: { label: string; onClick: () => void; withText?: boolean; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen justify-center overflow-y-auto bg-app-panel px-5 py-6 text-app-text">
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        "flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-bold text-app-text-muted hover:bg-app-field hover:text-app-text",
+        withText ? "px-2.5" : "w-8",
+      )}
+    >
+      {children}
+      {withText && label}
+    </button>
+  );
+}
+
+function Shell({ children, embedded, innerRef }: { children: React.ReactNode; embedded: boolean; innerRef: React.Ref<HTMLDivElement> }) {
+  return (
+    <div
+      ref={innerRef}
+      // Nel pannello, cliccarci sopra sposta lì la tastiera fisica.
+      tabIndex={embedded ? -1 : undefined}
+      className={cn(
+        "flex justify-center overflow-y-auto bg-app-panel px-5 text-app-text outline-none",
+        embedded ? "h-full py-3" : "min-h-screen py-6",
+      )}
+    >
       <div className="flex w-full max-w-[440px] flex-col items-center gap-3">{children}</div>
     </div>
   );

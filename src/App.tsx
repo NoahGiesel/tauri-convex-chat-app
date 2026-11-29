@@ -12,7 +12,7 @@ import { WordleRunWindow } from "@/components/wordle/run-window";
 import { GeoRunWindow } from "@/components/geo/run-window";
 import { SidebarProvider } from "@/hooks/use-sidebar";
 import { useI18n } from "@/i18n/i18n-provider";
-import { geoWindowDuelId, popoutChatId, runWindowDuelId } from "@/lib/popout";
+import { geoWindowDuelId, popoutChatId, runWindowChatId, runWindowDuelId } from "@/lib/popout";
 
 function Splash({ children }: { children: string }) {
   return (
@@ -39,7 +39,7 @@ function Session() {
   if (popoutId) return <PopoutChat conversationId={popoutId} />;
   // Finestra della Run di un Wordle Duel.
   const runDuelId = runWindowDuelId();
-  if (runDuelId) return <WordleRunWindow duelId={runDuelId} />;
+  if (runDuelId) return <WordleRunWindow duelId={runDuelId} conversationId={runWindowChatId()} />;
   // Finestra della Run di un Geo Duel.
   const geoDuelId = geoWindowDuelId();
   if (geoDuelId) return <GeoRunWindow duelId={geoDuelId} />;

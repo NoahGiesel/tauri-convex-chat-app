@@ -156,6 +156,8 @@ In the look of `game-card.tsx`: a header with three tiles (green, yellow, red), 
 
 The Run opens in its own app window, like the chat popout in `src/lib/popout.ts`: a Tauri `WebviewWindow` in the app, a popup in the browser. Opening it again brings the open window to the front. It needs the same session and live updates as the popout, and its window label must be allowed in `src-tauri/capabilities/default.json`, which today lists `main` and `chat-*`.
 
+**Where the Run is shown.** The first time a player opens a Run, a dialog asks where: in the chat sidebar or in a separate window. Later opens of the same Run go back to where it was last. In the sidebar the Run sits in a panel on the right of that chat only (`src/components/wordle/run-panel.tsx`), resizable in width by dragging its left edge; the width is remembered. The panel has a button that moves the Run to its window and removes it from the panel. The window has a button that puts it back in the chat's panel and closes itself; the message reaches the other windows through a Tauri event (a `BroadcastChannel` in the browser), see `src/lib/wordle-dock.ts`. In the panel, the physical keyboard types into the Run only when focus is not elsewhere, such as in the message box.
+
 - **Header:** the language, `n/6`, and the Run timer as a large badge that turns red under 30 s. A note says the timer never pauses.
 - **Grid and keyboard:** the 6×5 grid, then an on-screen keyboard. Every key has an accessible name. The Italian keyboard is QWERTY with j, k, w, x, y hidden, not greyed out, and typing them on a physical keyboard does nothing.
 - **Rejected guess:** the row shakes and a red line reads, for example, "XXXXX is not in the Italian list. It doesn't count." A short word gets "Not enough letters".

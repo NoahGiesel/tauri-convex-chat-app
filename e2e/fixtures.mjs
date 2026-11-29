@@ -718,6 +718,8 @@ function drivenUser(name) {
     async openWordleRun() {
       const before = await b.getWindowHandles();
       await press(wordleCardButton('wordle.startRun'));
+      // The card asks where to play: the separate window.
+      await press(`//div[@role="dialog"]//button[normalize-space(.)="${en['wordle.whereWindow']}"]`);
       await switchToNewWindow(before, `${name} did not get a window for the Run`);
       await waitUntilShown(RUN_TIMER, `${name} has no Run timer in the Run window`);
     },

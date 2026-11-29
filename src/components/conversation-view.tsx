@@ -11,6 +11,8 @@ import { MediaLightbox, type LightboxItem } from "@/components/media-lightbox";
 import { GameCard } from "@/components/game-card";
 import { QuizCard } from "@/components/quiz-card";
 import { WordleDuelCard } from "@/components/wordle/duel-card";
+import { WordleRunPanel } from "@/components/wordle/run-panel";
+import { useDockedRun } from "@/lib/wordle-dock";
 import { WordleResultLine } from "@/components/wordle/result-line";
 import { WordleSetupPopover } from "@/components/wordle/setup-popover";
 import { GeoDuelCard } from "@/components/geo/duel-card";
@@ -178,6 +180,7 @@ export function ConversationView({
   const editMessage = useMutation(api.messages.edit);
   const removeMessage = useMutation(api.messages.remove);
   const pins = useQuery(api.pins.list, { conversationId });
+  const dockedRun = useDockedRun(conversationId);
   const pinMessage = useMutation(api.pins.pin);
   const unpinMessage = useMutation(api.pins.unpin);
   const pinById = new Map((pins ?? []).map((p) => [p.messageId as string, p]));
@@ -1302,6 +1305,7 @@ export function ConversationView({
       </div>
       {/* Lo spazio del drawer: `contents` fa sì che il drawer, portato qui, sia un fratello della colonna della chat. */}
       <div ref={attachSlot} className="contents" />
+      {dockedRun && <WordleRunPanel conversationId={conversationId} duelId={dockedRun} />}
       </div>
       </div>
     </>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
@@ -8,6 +9,8 @@ import { errorKey } from "@/lib/errors";
 import { outlineButtonClass, primaryButtonClass } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 import { openRunWindow } from "@/lib/popout";
+import { dockRun, lastRunPlace, rememberWindow, useDockedRun, type RunPlace } from "@/lib/wordle-dock";
+import { Modal } from "@/components/modal";
 import { WORDLE_LANGUAGE_NAME, formatHoursMinutes, formatMinutesSeconds } from "@/lib/wordle";
 import type { MessageKey } from "@/i18n/en";
 import { MAX_GUESSES, type OutcomeReason } from "../../../convex/wordleRules";
@@ -45,6 +48,8 @@ export function WordleDuelCard({ duelId, onLayout }: { duelId: Id<"wordleDuels">
   const start = useMutation(api.wordleDuels.start);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [choosing, setChoosing] = useState(false);
+  const inPanel = useDockedRun(duel?.conversationId ?? null) === duelId;
 
   const playing = duel?.status === "open" && duel.myRun?.state === "playing";
   const tick = playing ? RUN_TICK_MS : duel?.status === "invite" || duel?.status === "open" ? TICK_MS : null;
@@ -79,7 +84,19 @@ export function WordleDuelCard({ duelId, onLayout }: { duelId: Id<"wordleDuels">
     }
   }
   const answer = (action: "accept" | "decline" | "withdraw") => void run(() => respond({ duelId, action }));
-  const openRun = () => void openRunWindow(duelId, t("wordle.title"));
+  const showRun = (place: RunPlace) => {
+    setChoosing(false);
+    if (place === "sidebar") return dockRun(duel.conversationId, duelId);
+    rememberWindow(duelId);
+    void openRunWindow(duelId, t("wordle.title"), duel.conversationId);
+  };
+  // La prima volta si sceglie dove giocare; poi la Run si riapre dove era.
+  const openRun = () => {
+    if (inPanel) return;
+    const place = lastRunPlace(duelId);
+    if (place) showRun(place);
+    else setChoosing(true);
+  };
   // La rivincita è un invito normale con le stesse impostazioni, senza il popover di /wordle.
   const rematch = () =>
     void run(() => start({ conversationId: duel.conversationId, runMinutes: duel.runMinutes, language: duel.language }));
@@ -186,6 +203,22 @@ export function WordleDuelCard({ duelId, onLayout }: { duelId: Id<"wordleDuels">
       )}
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+
+      {choosing &&
+        createPortal(
+        <Modal title={t("wordle.whereTitle")} onClose={() => setChoosing(false)}>
+          <p className="-mt-2 text-sm text-app-text-muted">{t("wordle.whereBody")}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={() => showRun("sidebar")} className={cn(primaryButtonClass, "h-11 px-4 text-sm")}>
+              {t("wordle.whereSidebar")}
+            </button>
+            <button type="button" onClick={() => showRun("window")} className={cn(outlineButtonClass, "h-11 px-4 text-sm")}>
+              {t("wordle.whereWindow")}
+            </button>
+          </div>
+        </Modal>,
+          document.body,
+        )}
     </div>
   );
 }
