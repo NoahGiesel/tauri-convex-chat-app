@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.42",
     items: {
       en: [
         "Click the photo of a chat's tab, or the tab of the chat already open, to open a panel on the right of the chat: who the person is (or the group, with its info and members), then the chat's photos and videos, starting with the 4 most recent. The arrows page through the older ones, and “Full page” opens them all. In chats with pinned football teams, the media button now sits at the start of the team bar",
