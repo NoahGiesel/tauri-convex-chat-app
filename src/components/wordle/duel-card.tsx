@@ -9,7 +9,7 @@ import { errorKey } from "@/lib/errors";
 import { outlineButtonClass, primaryButtonClass } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 import { openRunWindow } from "@/lib/popout";
-import { dockRun, lastRunPlace, rememberWindow, useDockedRun, type RunPlace } from "@/lib/wordle-dock";
+import { dockRun, getRunPlacePref, lastRunPlace, rememberWindow, setRunPlacePref, useDockedRun, type RunPlace } from "@/lib/wordle-dock";
 import { Modal } from "@/components/modal";
 import { WORDLE_LANGUAGE_NAME, formatHoursMinutes, formatMinutesSeconds } from "@/lib/wordle";
 import type { MessageKey } from "@/i18n/en";
@@ -90,12 +90,17 @@ export function WordleDuelCard({ duelId, onLayout }: { duelId: Id<"wordleDuels">
     rememberWindow(duelId);
     void openRunWindow(duelId, t("wordle.title"), duel.conversationId);
   };
-  // La prima volta si sceglie dove giocare; poi la Run si riapre dove era.
+  // Solo la primissima volta si sceglie dove giocare (e la scelta diventa il default, cambiabile nelle
+  // impostazioni); una Run già aperta in questa sessione si riapre dove era.
   const openRun = () => {
     if (inPanel) return;
-    const place = lastRunPlace(duelId);
+    const place = lastRunPlace(duelId) ?? getRunPlacePref();
     if (place) showRun(place);
     else setChoosing(true);
+  };
+  const choosePlace = (place: RunPlace) => {
+    setRunPlacePref(place);
+    showRun(place);
   };
   // La rivincita è un invito normale con le stesse impostazioni, senza il popover di /wordle.
   const rematch = () =>
@@ -209,13 +214,14 @@ export function WordleDuelCard({ duelId, onLayout }: { duelId: Id<"wordleDuels">
         <Modal title={t("wordle.whereTitle")} onClose={() => setChoosing(false)}>
           <p className="-mt-2 text-sm text-app-text-muted">{t("wordle.whereBody")}</p>
           <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => showRun("sidebar")} className={cn(primaryButtonClass, "h-11 px-4 text-sm")}>
+            <button type="button" onClick={() => choosePlace("sidebar")} className={cn(primaryButtonClass, "h-11 px-4 text-sm")}>
               {t("wordle.whereSidebar")}
             </button>
-            <button type="button" onClick={() => showRun("window")} className={cn(outlineButtonClass, "h-11 px-4 text-sm")}>
+            <button type="button" onClick={() => choosePlace("window")} className={cn(outlineButtonClass, "h-11 px-4 text-sm")}>
               {t("wordle.whereWindow")}
             </button>
           </div>
+          <p className="text-center text-xs text-app-text-dim">{t("wordle.whereNote")}</p>
         </Modal>,
           document.body,
         )}

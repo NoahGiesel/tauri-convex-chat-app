@@ -2,6 +2,7 @@ import { SettingsAutostart } from "@/components/settings-autostart";
 import { SettingsLanguage } from "@/components/settings-language";
 import { SettingsLinkBrowser } from "@/components/settings-link-browser";
 import { SettingsPing } from "@/components/settings-ping";
+import { SettingsWordlePlace } from "@/components/settings-wordle-place";
 import { useI18n } from "@/i18n/i18n-provider";
 
 export function SettingsPreferences() {
@@ -17,6 +18,7 @@ export function SettingsPreferences() {
       <SettingsAutostart />
       <SettingsLinkBrowser />
       <SettingsPing />
+      <SettingsWordlePlace />
     </div>
   );
 }

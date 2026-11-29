@@ -52,6 +52,26 @@ export function lastRunPlace(duelId: string): RunPlace | null {
   return places.get(duelId) ?? null;
 }
 
+const PLACE_KEY = "chat:wordle-run-place";
+
+/** Dove si aprono le Run, scelto la prima volta o nelle impostazioni; null finché non è stato scelto. */
+export function getRunPlacePref(): RunPlace | null {
+  try {
+    const v = localStorage.getItem(PLACE_KEY);
+    return v === "sidebar" || v === "window" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setRunPlacePref(place: RunPlace): void {
+  try {
+    localStorage.setItem(PLACE_KEY, place);
+  } catch {
+    // Senza localStorage la scelta vale solo per questa sessione (via `places`).
+  }
+}
+
 /** Il Duel la cui Run è nel pannello della chat, o null. */
 export function useDockedRun(conversationId: string | null): string | null {
   useSyncExternalStore(subscribe, () => version);
