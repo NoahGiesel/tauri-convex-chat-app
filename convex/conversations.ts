@@ -235,6 +235,7 @@ export const get = query({
       _id: conversation._id,
       kind: conversation.kind,
       title: conversation.kind === "direct" ? (peer?.name ?? "Chat") : (conversation.name ?? "Gruppo"),
+      icon: conversation.icon ?? null,
       myProfileId: me._id,
       createdByMe: conversation.createdBy === me._id,
       visibility: conversation.kind === "group" ? (conversation.visibility ?? "private") : null,

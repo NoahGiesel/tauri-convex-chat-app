@@ -9,6 +9,8 @@ import { Avatar, GroupAvatar } from "@/components/avatar";
 import { ConversationList } from "@/components/conversation-list";
 import { ConversationView } from "@/components/conversation-view";
 import { EditGroupModal } from "@/components/edit-group-modal";
+import { GroupInfoModal } from "@/components/group-info-modal";
+import { ProfileModal } from "@/components/profile-modal";
 import { TranscriptPanel } from "@/components/transcript-panel";
 import { GroupModal } from "@/components/group-modal";
 import { InviteModal } from "@/components/invite-modal";
@@ -56,6 +58,20 @@ export function ChatApp({
   const [focus, setFocus] = useState(0);
   const [modal, setModal] = useState<"invite" | "group" | null>(null);
   const [editGroupId, setEditGroupId] = useState<Id<"conversations"> | null>(null);
+  /** Informazioni aperte dalla scheda: il gruppo, oppure il profilo della persona (anche da un membro del gruppo). */
+  const [groupInfoId, setGroupInfoId] = useState<Id<"conversations"> | null>(null);
+  const [infoProfileId, setInfoProfileId] = useState<Id<"profiles"> | null>(null);
+  /** Le chat con il pannello delle informazioni e dei media aperto (si apre e si chiude dalla foto nella scheda). */
+  const [infoOpen, setInfoOpen] = useState<Set<Id<"conversations">>>(new Set());
+  const setInfo = (id: Id<"conversations">, open: boolean) =>
+    setInfoOpen((prev) => {
+      if (prev.has(id) === open) return prev;
+      const next = new Set(prev);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const showInfo = (id: Id<"conversations">) => setInfo(id, !infoOpen.has(id));
 
   // trascinamento di una scheda
   const [dragId, setDragId] = useState<ConversationId | null>(null);
@@ -240,8 +256,28 @@ export function ChatApp({
                   dragId === id && "opacity-40",
                 )}
               >
-                <button type="button" onClick={() => openChat(id)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 pl-2 text-left">
-                  <span className="relative shrink-0">
+                {/* Un clic sulla scheda già aperta (o sulla sua foto) mostra il profilo della persona o le informazioni del gruppo. */}
+                <button
+                  type="button"
+                  title={focused ? t("tabs.info") : undefined}
+                  onClick={() => {
+                    if (focused) showInfo(id);
+                    else openChat(id);
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1 pr-1 pl-2 text-left"
+                >
+                  <span
+                    title={t("tabs.info")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      // Da una scheda non aperta: la chat si porta davanti e il pannello si apre (non si richiude).
+                      if (!focused) {
+                        openChat(id);
+                        setInfo(id, true);
+                      } else showInfo(id);
+                    }}
+                    className="relative shrink-0 cursor-pointer rounded-full transition-[box-shadow] hover:shadow-[0_0_0_2px_var(--color-app-accent)]"
+                  >
                     {c.kind === "group" ? <GroupAvatar size={30} icon={c.icon} /> : <Avatar name={c.title} index={c.avatarIndex} src={c.peerAvatarUrl} size={30} />}
                     {status.online && c.kind === "direct" && (
                       <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-app-panel bg-app-online" />
@@ -311,7 +347,12 @@ export function ChatApp({
               )}
               {split && <div className={cn("h-[3px] shrink-0", activeIndex === i ? "bg-app-accent" : "bg-transparent")} />}
               {id ? (
-                <ConversationView key={id} conversationId={id} onOpenPreferences={onOpenPreferences} />
+                <ConversationView
+                  key={id}
+                  conversationId={id}
+                  onOpenPreferences={onOpenPreferences}
+                  infoPanel={infoOpen.has(id) ? { onClose: () => setInfo(id, false), onGroupInfo: () => setGroupInfoId(id) } : null}
+                />
               ) : (
                 <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-app-text-muted">
                   {t("chat.select")}
@@ -365,6 +406,22 @@ export function ChatApp({
           onClose={() => setEditGroupId(null)}
         />
       )}
+      {groupInfoId && byId.get(groupInfoId) && (
+        <GroupInfoModal
+          conversationId={groupInfoId}
+          icon={byId.get(groupInfoId)!.icon}
+          onOpenProfile={(profileId) => {
+            setGroupInfoId(null);
+            setInfoProfileId(profileId);
+          }}
+          onEdit={() => {
+            setGroupInfoId(null);
+            setEditGroupId(groupInfoId);
+          }}
+          onClose={() => setGroupInfoId(null)}
+        />
+      )}
+      {infoProfileId && <ProfileModal profileId={infoProfileId} onClose={() => setInfoProfileId(null)} />}
       {modal === "group" && <GroupModal onClose={() => setModal(null)} onOpenChat={openChat} />}
     </div>
   );

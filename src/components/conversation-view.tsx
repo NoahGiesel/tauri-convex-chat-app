@@ -24,6 +24,7 @@ import { SystemLine } from "@/components/team-pins/system-line";
 import { EmbedPlayer, LinkPreview } from "@/components/link-preview";
 import { embedFor, htmlEmbed } from "@/lib/embeds";
 import { MediaLibrary, type LibraryTab } from "@/components/media-library";
+import { InfoSidebar } from "@/components/info-sidebar";
 import { ProfileModal } from "@/components/profile-modal";
 import { MinimizableMedia } from "@/components/minimizable-media";
 import { AskCard } from "@/components/ask-card";
@@ -92,10 +93,13 @@ export function ConversationView({
   conversationId,
   showHeader = false,
   onOpenPreferences,
+  infoPanel,
 }: {
   conversationId: Id<"conversations">;
   showHeader?: boolean;
   onOpenPreferences?: () => void;
+  /** Il pannello a destra con informazioni e media (aperto dalla foto nella scheda); assente = chiuso. */
+  infoPanel?: { onClose: () => void; onGroupInfo: () => void } | null;
 }) {
   const { t, locale, language } = useI18n();
   const presence = usePresence();
@@ -206,6 +210,8 @@ export function ConversationView({
   const editMessage = useMutation(api.messages.edit);
   const removeMessage = useMutation(api.messages.remove);
   const pins = useQuery(api.pins.list, { conversationId });
+  // Con delle squadre pinnate il pulsante dei media sta all'inizio della loro fila, non sopra i messaggi.
+  const teamPins = useQuery(api.teamPins.list, { conversationId });
   const dockedRun = useDockedRun(conversationId);
   const pinMessage = useMutation(api.pins.pin);
   const unpinMessage = useMutation(api.pins.unpin);
@@ -832,6 +838,19 @@ export function ConversationView({
 
   const time = (ts: number) => new Date(ts).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
+  const mediaInPinRow = !showHeader && !!info && !isGroup && (teamPins?.length ?? 0) > 0;
+  const mediaButtonInRow = (
+    <button
+      type="button"
+      aria-label={t("library.open")}
+      title={t("library.open")}
+      onClick={() => openLibrary("media")}
+      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-app-text-muted hover:bg-app-field hover:text-app-text"
+    >
+      <Images className="size-[18px]" strokeWidth={1.9} />
+    </button>
+  );
+
   return (
     <>
       {showHeader && (
@@ -875,12 +894,12 @@ export function ConversationView({
 
       {/* Messaggi e campo di scrittura restano montati (così non si perde la posizione) ma nascosti mentre si guarda l'elenco. */}
       <div className={cn("flex min-h-0 flex-1 flex-col", libraryOpen && "hidden")}>
-      {info && !isGroup && <TeamPinRow conversationId={conversationId} drawer={drawerSlot} />}
+      {info && !isGroup && <TeamPinRow conversationId={conversationId} drawer={drawerSlot} leading={!showHeader ? mediaButtonInRow : undefined} />}
       {/* Il drawer misura questa riga (messaggi e campo di scrittura): la fila dei chip resta sopra, sempre cliccabile. */}
       <div ref={chatRowRef} className="relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
       <div ref={scrollRef} onScroll={onScroll} className={cn("min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-3", !revealed && "opacity-0")}>
-        {!showHeader && (
+        {!showHeader && !mediaInPinRow && (
           <div className="pointer-events-none sticky top-0 z-10 h-0">
             <button
               type="button"
@@ -1457,6 +1476,17 @@ export function ConversationView({
       </div>
       {/* Lo spazio del drawer: `contents` fa sì che il drawer, portato qui, sia un fratello della colonna della chat. */}
       <div ref={attachSlot} className="contents" />
+      {infoPanel && !libraryOpen && (
+        <InfoSidebar
+          conversationId={conversationId}
+          layout={drawerSlot.layout}
+          onClose={infoPanel.onClose}
+          onOpenMedia={setLightbox}
+          onOpenAll={() => openLibrary("media")}
+          onOpenProfile={setProfileId}
+          onGroupInfo={isGroup ? infoPanel.onGroupInfo : undefined}
+        />
+      )}
       {dockedRun && <WordleRunPanel conversationId={conversationId} duelId={dockedRun} />}
       </div>
       </div>

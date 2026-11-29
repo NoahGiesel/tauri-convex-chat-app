@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery } from "convex/react";
 import { AlertTriangle, X } from "lucide-react";
@@ -37,8 +37,11 @@ function useNow(everyMs: number): number {
 export function TeamPinRow({
   conversationId,
   drawer,
+  leading,
 }: {
   conversationId: Id<"conversations">;
+  /** Mostrato all'inizio della fila, prima dei chip (il pulsante dei media della chat). */
+  leading?: ReactNode;
   /** Lo spazio del drawer accanto alla chat e la disposizione scelta per questa finestra. */
   drawer: DrawerSlot;
 }) {
@@ -84,7 +87,14 @@ export function TeamPinRow({
   return (
     <>
       <div data-team-pin-row className="shrink-0 border-b border-app-border">
-        <div role="list" aria-label={t("teamPins.row")} className="flex h-11 items-center gap-2 overflow-x-auto px-5">
+        <div className="flex h-11 items-center gap-2 pl-3">
+          {leading && (
+            <>
+              {leading}
+              <span aria-hidden className="h-5 w-px shrink-0 bg-app-border" />
+            </>
+          )}
+        <div role="list" aria-label={t("teamPins.row")} className={cn("flex h-11 min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-5", leading ? "pl-1" : "pl-2")}>
           {chips.map((chip) => (
             <Chip
               key={chip.key}
@@ -95,6 +105,7 @@ export function TeamPinRow({
               buttonRef={trackButton(chip.key)}
             />
           ))}
+        </div>
         </div>
       </div>
       {open?.match &&
