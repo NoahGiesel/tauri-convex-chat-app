@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.43",
     items: {
       en: [
         "New game: /coro (“Fuori dal coro”, Italian only for now) — the AI gives 5 open prompts like “A fruit”, you both type an answer against the clock, and the AI judges them: the rarer a valid answer, the more points it scores (up to 100)",
