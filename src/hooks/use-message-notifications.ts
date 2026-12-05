@@ -35,7 +35,7 @@ async function badgePng(count: number): Promise<Uint8Array> {
 const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** Testo della notifica di un gioco, dal corpo del messaggio che lo mostra (il resto è sasso-carta-forbici). */
-const GAME_NOTIFICATION: Partial<Record<string, "notif.quiz" | "notif.wordle" | "notif.geo">> = { quiz: "notif.quiz", wordle: "notif.wordle", geo: "notif.geo" };
+const GAME_NOTIFICATION: Partial<Record<string, "notif.quiz" | "notif.wordle" | "notif.geo" | "notif.coro">> = { quiz: "notif.quiz", wordle: "notif.wordle", geo: "notif.geo", coro: "notif.coro" };
 
 type Latest = NonNullable<ConversationItem["latest"]>;
 

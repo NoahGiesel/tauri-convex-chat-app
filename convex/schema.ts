@@ -269,6 +269,8 @@ export default defineSchema({
     wordleDuelId: v.optional(v.id("wordleDuels")),
     /** Per `kind: "game"`: il Geo Duel mostrato dal messaggio (al posto di `gameId`). */
     geoDuelId: v.optional(v.id("geoDuels")),
+    /** Per `kind: "game"`: la partita a "Fuori dal coro" mostrata dal messaggio (al posto di `gameId`). */
+    coroId: v.optional(v.id("coroGames")),
     /** Il riassunto di questo messaggio non è possibile (link illeggibile, video troppo lungo…): codice dell'errore, valido per tutti. */
     summaryBlocked: v.optional(v.string()),
     /** Per le risposte di /ask: il messaggio con la domanda. */
@@ -373,6 +375,49 @@ export default defineSchema({
     pickA: v.optional(v.number()),
     pickB: v.optional(v.number()),
     endsAt: v.optional(v.number()),
+    nextRoundAt: v.optional(v.number()),
+    winnerId: v.optional(v.id("profiles")),
+    finishedAt: v.optional(v.number()),
+  }).index("by_conversation", ["conversationId"]),
+
+  /**
+   * "Fuori dal coro" 1 contro 1 in una chat diretta: l'AI dà delle richieste aperte ("Un frutto"), ognuno scrive
+   * una risposta a tempo e l'AI dà più punti alle risposte valide più rare. Per ora solo in italiano.
+   */
+  coroGames: defineTable({
+    conversationId: v.id("conversations"),
+    /** Chi ha lanciato la sfida. */
+    playerA: v.id("profiles"),
+    playerB: v.id("profiles"),
+    status: v.union(
+      v.literal("invite"),
+      v.literal("generating"),
+      v.literal("playing"),
+      v.literal("done"),
+      v.literal("declined"),
+      v.literal("cancelled"),
+      v.literal("failed"),
+    ),
+    /** Le richieste, in ordine di gioco. */
+    prompts: v.array(v.string()),
+    /** Round già giudicati: risposta, validità e punti di ciascuno. `voided`: il giudice non ha risposto, nessuno prende punti. */
+    rounds: v.array(
+      v.object({
+        a: v.object({ answer: v.string(), valid: v.boolean(), points: v.number(), note: v.optional(v.string()) }),
+        b: v.object({ answer: v.string(), valid: v.boolean(), points: v.number(), note: v.optional(v.string()) }),
+        voided: v.optional(v.boolean()),
+      }),
+    ),
+    scoreA: v.number(),
+    scoreB: v.number(),
+    /** Risposte del round in corso: restano segrete finché il round non è giudicato. */
+    answerA: v.optional(v.string()),
+    answerB: v.optional(v.string()),
+    /** Fine del tempo per rispondere al round in corso. */
+    endsAt: v.optional(v.number()),
+    /** Tempo finito: l'AI sta giudicando le risposte del round in corso. */
+    judging: v.optional(v.boolean()),
+    /** Quando finisce la pausa con le risposte giudicate e parte il round dopo. */
     nextRoundAt: v.optional(v.number()),
     winnerId: v.optional(v.id("profiles")),
     finishedAt: v.optional(v.number()),

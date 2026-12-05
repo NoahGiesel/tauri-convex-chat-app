@@ -284,7 +284,7 @@ function AiTab({ conversationId }: { conversationId: Id<"conversations"> }) {
 const runScore = (guesses: number | null) => `${guesses ?? "X"}/${MAX_GUESSES}`;
 
 /** L'icona di ogni gioco, nel titolo delle statistiche e nell'elenco. */
-const GAME_ICON = { rps: "🪨", quiz: "🧠", wordle: "🟩", geo: "🌍" } as const;
+const GAME_ICON = { rps: "🪨", quiz: "🧠", wordle: "🟩", geo: "🌍", coro: "🎤" } as const;
 
 /** Una partita finita nell'elenco della scheda "Giochi", qualunque sia il gioco. */
 interface FinishedGameRow {
@@ -299,17 +299,18 @@ interface FinishedGameRow {
   tag: string | null;
 }
 
-/** Storico dei giochi della chat (sasso-carta-forbici, quiz, Wordle Duel e Geo Duel), con le statistiche di chi ha giocato. */
+/** Storico dei giochi della chat (sasso-carta-forbici, quiz, Wordle Duel, Geo Duel e Fuori dal coro), con le statistiche di chi ha giocato. */
 function GamesTab({ conversationId }: { conversationId: Id<"conversations"> }) {
   const { t, language } = useI18n();
   const rps = useQuery(api.games.history, { conversationId });
   const quiz = useQuery(api.quizzes.history, { conversationId });
   const wordle = useQuery(api.wordleDuels.history, { conversationId });
   const geo = useQuery(api.geoDuels.history, { conversationId });
+  const coro = useQuery(api.coro.history, { conversationId });
   const when = (ms: number) => new Date(ms).toLocaleString(language, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-  if (!rps || !quiz || !wordle || !geo) return null;
-  if (rps.total === 0 && quiz.total === 0 && wordle.total === 0 && geo.total === 0) return <p className="pt-10 text-center text-sm text-app-text-muted">{t("library.noGames")}</p>;
+  if (!rps || !quiz || !wordle || !geo || !coro) return null;
+  if (rps.total === 0 && quiz.total === 0 && wordle.total === 0 && geo.total === 0 && coro.total === 0) return <p className="pt-10 text-center text-sm text-app-text-muted">{t("library.noGames")}</p>;
 
   /** Una riga per gioco: titolo e totali, poi i due giocatori con vittorie e una barra che li mette a confronto. */
   const stats = (
@@ -382,6 +383,7 @@ function GamesTab({ conversationId }: { conversationId: Id<"conversations"> }) {
       icon: GAME_ICON.geo,
       tag: `${t(ZONE_NAME[g.zone])} · ${t("geo.rounds", { n: g.rounds })} · ${t(CLUE_NAME[g.clue])}`,
     })),
+    ...coro.recent.map((g) => ({ ...g, score: `${g.scoreA}–${g.scoreB}`, icon: GAME_ICON.coro, tag: null })),
   ].sort((x, y) => y.finishedAt - x.finishedAt);
 
   return (
@@ -425,6 +427,12 @@ function GamesTab({ conversationId }: { conversationId: Id<"conversations"> }) {
               ? t("library.geoNoAverage")
               : t("library.geoAverage", { avg: Math.round(p.averagePoints).toLocaleString(language) }),
         })),
+      )}
+      {stats(
+        `${GAME_ICON.coro} Fuori dal coro`,
+        coro.total,
+        coro.draws,
+        coro.players.map((p) => ({ profileId: p.profileId, name: p.name, wins: p.wins, extra: t("library.coroBest", { count: p.best }) })),
       )}
 
       <ul className="mt-1 flex flex-col divide-y divide-app-border">

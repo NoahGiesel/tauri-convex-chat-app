@@ -567,6 +567,7 @@ export const de: Messages = {
   "tray.quit": "Beenden",
 
   "composer.cmdWordle": "Wordle Duel: dasselbe Wort, jeder in seinem eigenen Run",
+  "composer.cmdCoro": "Fuori dal coro: die seltenste Antwort gewinnt (nur auf Italienisch)",
   "composer.cmdCalcio": "Eine Fußballmannschaft anheften",
 
   "teamPins.pinned": "📌 {name} hat {team} angeheftet",
@@ -637,6 +638,7 @@ export const de: Messages = {
   "teamPins.columnGoalDifference": "Diff",
   "teamPins.columnPoints": "Pkt",
   "notif.wordle": "🟩 Wordle-Duel-Herausforderung",
+  "notif.coro": "🎤 Fuori-dal-coro-Herausforderung",
   "error.wordle_in_progress": "In diesem Chat ist schon ein Wordle Duel offen.",
   "wordle.title": "Wordle Duel",
   "wordle.minutes": "{n} Min.",
@@ -783,4 +785,5 @@ export const de: Messages = {
   "error.geo_bad_pin": "Dieser Punkt liegt nicht auf der Karte.",
   "library.geoAverage": "{avg} Punkte pro Runde",
   "library.geoNoAverage": "Noch keine Runde gespielt",
+  "library.coroBest": "Rekord: {count} Punkte",
 };
