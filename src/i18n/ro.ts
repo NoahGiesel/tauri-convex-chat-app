@@ -567,6 +567,7 @@ export const ro: Messages = {
   "tray.quit": "Ieșire",
 
   "composer.cmdWordle": "Wordle Duel: același cuvânt, fiecare în Run-ul lui",
+  "composer.cmdCoro": "Fuori dal coro: câștigă răspunsul cel mai rar (doar în italiană)",
   "composer.cmdCalcio": "Fixează o echipă de fotbal",
 
   "teamPins.pinned": "📌 {name} a fixat {team}",
@@ -637,6 +638,7 @@ export const ro: Messages = {
   "teamPins.columnGoalDifference": "DG",
   "teamPins.columnPoints": "Pct",
   "notif.wordle": "🟩 Provocare la Wordle Duel",
+  "notif.coro": "🎤 Provocare la Fuori dal coro",
   "error.wordle_in_progress": "În acest chat există deja un Wordle Duel deschis.",
   "wordle.title": "Wordle Duel",
   "wordle.minutes": "{n} min",
@@ -783,4 +785,5 @@ export const ro: Messages = {
   "error.geo_bad_pin": "Punctul acela nu este pe hartă.",
   "library.geoAverage": "{avg} puncte pe rundă",
   "library.geoNoAverage": "Nicio rundă jucată încă",
+  "library.coroBest": "Record: {count} puncte",
 };

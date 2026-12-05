@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
-import { ACTIVE_QUIZ } from "./games";
+import { assertNoLiveGame } from "./liveGames";
 import { QUIZ_COUNTDOWN_MS, QUIZ_GRACE_MS, QUIZ_REVEAL_MS, QUIZ_SIZES, cleanTopics, interleave, parseQuestions } from "./quizRules";
 import { fail, getProfile, requireMember, requireProfile } from "./model";
 import { aiModel } from "./summaryPrompt";
@@ -32,11 +32,7 @@ export const start = mutation({
     const peer = members.find((m) => m.profileId !== me._id);
     if (!peer) throw fail("game_direct_only");
 
-    const games = await ctx.db.query("games").withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId)).order("desc").take(5);
-    const quizzes = await ctx.db.query("quizzes").withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId)).order("desc").take(5);
-    if (games.some((g) => g.status === "invite" || g.status === "playing") || quizzes.some((z) => ACTIVE_QUIZ.has(z.status))) {
-      throw fail("game_in_progress");
-    }
+    await assertNoLiveGame(ctx, args.conversationId);
 
     const now = Date.now();
     const quizId = await ctx.db.insert("quizzes", {

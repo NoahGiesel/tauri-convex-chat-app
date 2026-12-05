@@ -9,6 +9,7 @@ import { Avatar } from "@/components/avatar";
 import { EmojiGifPicker, type PickerTab } from "@/components/emoji-gif-picker";
 import { MediaLightbox, type LightboxItem } from "@/components/media-lightbox";
 import { GameCard } from "@/components/game-card";
+import { CoroCard } from "@/components/coro-card";
 import { QuizCard } from "@/components/quiz-card";
 import { WordleDuelCard } from "@/components/wordle/duel-card";
 import { WordleRunPanel } from "@/components/wordle/run-panel";
@@ -157,6 +158,7 @@ export function ConversationView({
         wordleDuelId: null,
         geoDuelId: null,
         replyTo: replyId && replyingTo?.id === replyId ? replyingTo : null,
+        coroId: null,
         system: null,
         summarizable: false,
         summaryBlocked: null,
@@ -198,6 +200,7 @@ export function ConversationView({
   }, []);
   const startGame = useMutation(api.games.start);
   const startQuiz = useMutation(api.quizzes.start);
+  const startCoro = useMutation(api.coro.start);
   const startWordle = useMutation(api.wordleDuels.start);
   const [wordleSetup, setWordleSetup] = useState(false);
   const startGeo = useMutation(api.geoDuels.start);
@@ -719,6 +722,13 @@ export function ConversationView({
       void startQuiz({ conversationId, size: name === "quiz3" ? 3 : 5, language }).catch((e) => setError(t(errorKey(e))));
       return;
     }
+    if (name === "coro") {
+      setDraft("");
+      setError(null);
+      stickToBottom.current = true;
+      void startCoro({ conversationId }).catch((e) => setError(t(errorKey(e))));
+      return;
+    }
     if (name === "calcio") {
       setDraft("");
       setError(null);
@@ -1044,6 +1054,8 @@ export function ConversationView({
                   <GameCard gameId={m.gameId} onLayout={keepBottom} />
                 ) : m.kind === "game" && m.quizId ? (
                   <QuizCard quizId={m.quizId} onLayout={keepBottom} />
+                ) : m.kind === "game" && m.coroId ? (
+                  <CoroCard coroId={m.coroId} onLayout={keepBottom} />
                 ) : m.kind === "game" && m.wordleDuelId ? (
                   <WordleDuelCard duelId={m.wordleDuelId} onLayout={keepBottom} />
                 ) : m.kind === "game" && m.geoDuelId ? (

@@ -566,6 +566,7 @@ export const en = {
   "tray.quit": "Quit",
 
   "composer.cmdWordle": "Wordle Duel: the same word, each in your own Run",
+  "composer.cmdCoro": "Fuori dal coro: the rarest answer wins (Italian only)",
   "composer.cmdCalcio": "Pin a football team",
 
   "teamPins.pinned": "📌 {name} pinned {team}",
@@ -636,6 +637,7 @@ export const en = {
   "teamPins.columnGoalDifference": "GD",
   "teamPins.columnPoints": "Pts",
   "notif.wordle": "🟩 Wordle Duel challenge",
+  "notif.coro": "🎤 Fuori dal coro challenge",
   "error.wordle_in_progress": "There's already a Wordle Duel open in this chat.",
   "wordle.title": "Wordle Duel",
   "wordle.minutes": "{n} min",
@@ -782,6 +784,7 @@ export const en = {
   "error.geo_bad_pin": "That spot is not on the map.",
   "library.geoAverage": "{avg} points per Round",
   "library.geoNoAverage": "No Round played yet",
+  "library.coroBest": "Best: {count} points",
 } as const;
 
 export type MessageKey = keyof typeof en;

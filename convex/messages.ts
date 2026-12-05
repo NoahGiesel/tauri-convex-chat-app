@@ -190,6 +190,7 @@ export const list = query({
         wordleDuelId: message.wordleDuelId ?? null,
         geoDuelId: message.geoDuelId ?? null,
         replyTo,
+        coroId: message.coroId ?? null,
         /** Per le righe di sistema: chi, cosa e quale squadra; il client le scrive nella sua lingua. */
         system: message.system
           ? { action: message.system.action, name: await nameOf(message.system.profileId), teamName: message.system.teamName }

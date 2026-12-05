@@ -3,12 +3,11 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { COUNTDOWN_MS, GRACE_MS, REVEAL_MS, isOver, roundWinner } from "./gameRules";
+import { assertNoLiveGame } from "./liveGames";
 import { fail, getProfile, requireMember, requireProfile } from "./model";
 
 const move = v.union(v.literal("stone"), v.literal("paper"), v.literal("scissors"));
 const HISTORY_LIMIT = 50;
-/** Stati in cui un quiz occupa ancora la chat (non se ne può iniziare un altro gioco). */
-export const ACTIVE_QUIZ = new Set<string>(["setup", "invite", "generating", "playing"]);
 const STATS_LIMIT = 500;
 
 /** Mette in programma la chiusura del round che sta per scadere. */
@@ -32,18 +31,7 @@ export const start = mutation({
     const peer = members.find((m) => m.profileId !== me._id);
     if (!peer) throw fail("game_direct_only");
 
-    const recent = await ctx.db
-      .query("games")
-      .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId))
-      .order("desc")
-      .take(5);
-    if (recent.some((g) => g.status === "invite" || g.status === "playing")) throw fail("game_in_progress");
-    const recentQuizzes = await ctx.db
-      .query("quizzes")
-      .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId))
-      .order("desc")
-      .take(5);
-    if (recentQuizzes.some((z) => ACTIVE_QUIZ.has(z.status))) throw fail("game_in_progress");
+    await assertNoLiveGame(ctx, args.conversationId);
 
     const now = Date.now();
     const gameId = await ctx.db.insert("games", {
