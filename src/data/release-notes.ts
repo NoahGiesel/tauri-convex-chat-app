@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.44",
     items: {
       en: [
         "Custom emoji: in the emoji picker, the new “Mine” tab lets you add your own images or GIFs and choose the command for each one. Type :name: in a message (or react with them) and everyone sees the image. Hover over an emoji to see its command, click a friend's emoji to copy it into your set under the name you want, and use “Manage” to rename or remove yours",
