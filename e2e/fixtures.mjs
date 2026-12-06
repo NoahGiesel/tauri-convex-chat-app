@@ -24,7 +24,12 @@ const MONOSPACE = /mono|consolas|courier|menlo/i;
 const REDEEM_BUTTON = `//form//button[normalize-space(.)="${en['invite.add']}"]`;
 const LOAD_OLDER = `aria/${en['chat.loadOlder']}`;
 const JUMP_TO_LATEST = `aria/${en['chat.jumpToLatest']}`;
-const textSelector = (text) => `//*[contains(normalize-space(.), "${text}") and not(*)]`;
+/**
+ * The element that holds the words: a leaf, or one whose own text holds them. A message's paragraph is no leaf, because
+ * it also holds its hidden time and Reply button, and a leaf-only match missed it, so `doesNotSee` passed whatever was shown.
+ */
+const textSelector = (text) =>
+  `//*[(not(*) and contains(normalize-space(.), "${text}")) or text()[contains(normalize-space(.), "${text}")]]`;
 const roleSelector = (role, text) => `//*[@role="${role}"][contains(normalize-space(.), "${text}")]`;
 const named = (key, name) => en[key].replace('{name}', name);
 const messageRow = (text) => `//*[@data-testid="message"][contains(normalize-space(.), "${text}")]`;

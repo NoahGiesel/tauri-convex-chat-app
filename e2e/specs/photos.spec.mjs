@@ -47,10 +47,11 @@ describe('sending photos', () => {
     await bob.doesNotSeePhoto('harbour');
   });
 
-  it('a file that is not a photo or video is refused', async () => {
+  // Not a text file: documents such as .txt are sent as files. An SVG is a picture the app does not take.
+  it('a file of a type the app does not take is refused', async () => {
     const { alice } = await twoFriendsWithChatOpen();
 
-    await alice.attach('note.txt');
+    await alice.attach('drawing.svg');
 
     await alice.seesWrongFileType();
   });
