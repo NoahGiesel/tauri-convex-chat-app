@@ -16,6 +16,11 @@ user explicitly asked for it.**
 There are **two Convex deployments**: *dev* (`npx convex dev`, `CONVEX_DEPLOYMENT=dev:…` in `.env.local`)
 and *prod* (`--prod`). Release builds must talk to **prod**.
 
+`release.yml` reads its compiled Rust dependencies from the cache that `.github/workflows/rust-cache.yml`
+builds on `master` (on each push that touches `src-tauri/` or `pnpm-lock.yaml`, and weekly). A tag cannot
+read another tag's cache. If that workflow has not run, the release still works, it just compiles everything
+from scratch (about 9 minutes more on macOS). Keep the two workflows' matrix and `shared-key` equal.
+
 ## Release checklist (in this order)
 
 `pnpm e2e` blocks everything that reaches production, and the Manual smoke runs on a draft release,

@@ -35,9 +35,13 @@ jobs:
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
+      # Reads the cache that rust-cache.yml builds on master. A tag cannot pass its own cache to the next
+      # tag, so a release does not save one: it would only take space.
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
+          shared-key: tauri-release
+          save-if: false
 
       - run: pnpm install --frozen-lockfile
 
