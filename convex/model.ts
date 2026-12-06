@@ -73,7 +73,8 @@ export type ErrorCode =
   | "emoji_name_taken"
   | "too_many_emojis"
   | "emoji_not_found"
-  | "emoji_already_owned";
+  | "emoji_already_owned"
+  | "invalid_emoji_look";
 
 export const fail = (code: ErrorCode) => new ConvexError({ code });
 

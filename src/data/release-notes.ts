@@ -8,7 +8,14 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
-    items: { en: [], it: [] },
+    items: {
+      en: [
+        "Custom emoji editor: when you add an emoji (or with the new crop button in “Manage”) you can crop the image, round its corners up to a circle and choose how big it shows in messages, with a live preview of the emoji on its own and inside a sentence. GIFs stay animated",
+      ],
+      it: [
+        "Editor delle emoji personalizzate: quando aggiungi un'emoji (o col nuovo pulsante di ritaglio in «Gestisci») puoi ritagliare l'immagine, arrotondarne gli angoli fino al cerchio e scegliere quanto grande si vede nei messaggi, con l'anteprima dell'emoji da sola e dentro una frase. Le GIF restano animate",
+      ],
+    },
   },
   {
     version: "0.1.44",

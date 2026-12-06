@@ -1,6 +1,14 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/** Come si mostra un'emoji personalizzata: è `EmojiLook` di `emojiRules.ts`. */
+export const emojiLook = v.object({
+  crop: v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number() }),
+  aspect: v.number(),
+  radius: v.number(),
+  scale: v.number(),
+});
+
 /** Run timer del Wordle Duel, in minuti, e lingua della parola: li usano anche le funzioni in `wordleDuels.ts`. */
 export const wordleRunMinutes = v.union(v.literal(1), v.literal(5), v.literal(10));
 export const wordleLanguage = v.union(v.literal("it"), v.literal("en"));
@@ -201,6 +209,8 @@ export default defineSchema({
     /** Il comando, senza i due punti: minuscolo, da 2 a 32 tra lettere, cifre e `_`. Unico nel set attivo del proprietario. */
     name: v.string(),
     storageId: v.id("_storage"),
+    /** Ritaglio, angoli e dimensione (vedi `EmojiLook`); assente = l'immagine intera, com'è. */
+    look: v.optional(emojiLook),
     removedAt: v.optional(v.number()),
   }).index("by_ownerId_and_removedAt_and_name", ["ownerId", "removedAt", "name"]),
 

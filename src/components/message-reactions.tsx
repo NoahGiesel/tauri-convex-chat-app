@@ -61,7 +61,7 @@ export function ReactionChips({
         >
           {r.custom ? (
             // Il clic sul chip aggiunge o toglie la reazione: per copiare l'emoji si usa il clic destro.
-            <CustomEmoji emoji={r.custom} clickToCopy={false} className="size-[18px]" />
+            <CustomEmoji emoji={r.custom} clickToCopy={false} size={18} />
           ) : (
             <span className="text-[15px]">{r.emoji}</span>
           )}
