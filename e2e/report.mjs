@@ -4,9 +4,11 @@ const MAX_TITLE_CHARS = 80;
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
-/** `steps` holds `{ name, ms }`. A slow run warns and does not fail. */
-export function timingReport(steps) {
-  const total = steps.reduce((sum, { ms }) => sum + ms, 0);
+/**
+ * `steps` holds `{ name, ms }`. Steps that ran side by side overlap, so the run passes its own `total`,
+ * the time on the clock. Without one the total is the sum. A slow run warns and does not fail.
+ */
+export function timingReport(steps, total = steps.reduce((sum, { ms }) => sum + ms, 0)) {
   const rows = [...steps, { name: 'total', ms: total }];
   const width = Math.max(...rows.map(({ name }) => name.length));
   const lines = rows.map(({ name, ms }) => `${name.padEnd(width)}  ${seconds(ms)}`);

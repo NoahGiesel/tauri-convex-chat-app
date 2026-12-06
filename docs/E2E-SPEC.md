@@ -42,6 +42,8 @@ The order matters. The work happens outside WDIO, because `wdio.conf` is evaluat
 2. Build the Test build. There is no skip flag and no cache, so a run never tests an old binary.
 3. Start the Test backend and the stub.
 4. Build the Seeds and their snapshots.
+
+Step 2 runs side by side with steps 3 and 4, which run in order. The build bakes in fixed addresses, so it needs nothing from the backend. The first failure in either branch stops the other branch's processes. The timing report lists each step, and its total is the time on the clock, not the sum of the steps.
 5. Run `wdio run`, one test at a time, on two instances: `alice` on 4540 and `bob` on 4541.
 6. Clean up, including after a failure: stop everything, wait for WebView2 to exit, and delete profiles with retries.
 

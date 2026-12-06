@@ -1,5 +1,5 @@
 // `pnpm e2e`. The work happens here and not in wdio.conf, which is evaluated once per process.
-// The order: check ports, build, start the Test backend, build Seeds, run WDIO, clean up even after a failure.
+// The order: check ports; build, and meanwhile start the Test backend and build Seeds; run WDIO; clean up even after a failure.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -228,17 +228,43 @@ async function timed(name, step) {
   }
 }
 
+/**
+ * Runs the branches side by side and returns once all have ended. The first failure stops every process, so the
+ * other branches fail soon too, and none is still starting a process when the clean-up runs.
+ */
+async function together(...branches) {
+  let firstError;
+  await Promise.allSettled(
+    branches.map((branch) =>
+      branch().catch((err) => {
+        if (!firstError) {
+          firstError = err;
+          stopRunning();
+        }
+      }),
+    ),
+  );
+  if (firstError) throw firstError;
+}
+
 let failed = false;
 process.on('SIGINT', () => {
   failed = true;
   stopRunning();
 });
 
+// Steps overlap, so the total is the time on the clock and not their sum.
+const runStart = Date.now();
 try {
   await removeWithRetries(FAILURES);
-  await timed('building the Test build', buildTestBuild);
-  await timed('starting the Test backend and the stub', startTestBackend);
-  await timed('building Seeds', buildSeeds);
+  // Side by side: the build bakes in fixed addresses, so it needs nothing from the backend, and the backend nothing from it.
+  await together(
+    () => timed('building the Test build', buildTestBuild),
+    async () => {
+      await timed('starting the Test backend and the stub', startTestBackend);
+      await timed('building Seeds', buildSeeds);
+    },
+  );
   await makeProfiles();
   await timed('running tests', runTests);
 } catch (err) {
@@ -254,7 +280,7 @@ try {
   console.error(`[e2e] FAILED: ${err.message}${stillBusy.length ? `. Still busy: ${stillBusy.join(', ')}` : ''}`);
 }
 
-for (const line of timingReport(steps)) log(line);
+for (const line of timingReport(steps, Date.now() - runStart)) log(line);
 if (fs.existsSync(FAILURES) && fs.readdirSync(FAILURES).length) log(`screenshots of what failed: ${FAILURES}`);
 
 process.exit(failed ? 1 : 0);

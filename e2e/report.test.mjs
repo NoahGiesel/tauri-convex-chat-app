@@ -16,6 +16,19 @@ describe('the timings of a run', () => {
     assert.match(report, /total\s+78\.4 s/);
   });
 
+  it('gives the time on the clock as the total when steps overlapped', () => {
+    const report = timingReport(steps, 64_500).join('\n');
+    assert.match(report, /total\s+64\.5 s/);
+  });
+
+  it('warns on the time on the clock, not on the sum of the steps', () => {
+    const overlapping = [
+      { name: 'Test build', ms: 400_000 },
+      { name: 'tests', ms: 400_000 },
+    ];
+    assert.doesNotMatch(timingReport(overlapping, 500_000).join('\n'), /WARNING/);
+  });
+
   it('gives no warning within 10 minutes', () => {
     assert.doesNotMatch(timingReport([{ name: 'tests', ms: 600_000 }]).join('\n'), /WARNING/);
   });
