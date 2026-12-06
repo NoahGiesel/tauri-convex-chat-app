@@ -1,0 +1,89 @@
+name: E2E
+
+# Trial: does the E2E suite run on a GitHub-hosted Windows runner, and how long does it take?
+# It needs no secret: the Test backends are anonymous local deployments, the stub replaces R2, GIPHY and ESPN,
+# and BETTER_AUTH_SECRET is the test-only value kept in the repo (docs/E2E-SPEC.md).
+on:
+  push:
+    branches: ["ci/e2e-trial"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The two checks of step 0 in docs/DEPLOY.md.
+      - run: node_modules/.bin/tsc -p tsconfig.json --noEmit
+      - run: node_modules/.bin/tsc -p convex/tsconfig.json --noEmit
+
+      - run: pnpm test
+
+  e2e:
+    needs: checks
+    # Only Windows is proven: see docs/E2E-SPEC.md, "macOS".
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Its own key: the Test build is a debug build with the e2e feature, and shares nothing with the release build.
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          key: e2e-debug
+
+      # The local backend binary that `convex dev` downloads, pinned by BACKEND_VERSION in e2e/config.mjs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/convex/binaries
+          key: convex-backend-${{ runner.os }}-${{ hashFiles('e2e/config.mjs') }}
+
+      # Left by a full green run: the pool reads it to load the next tests' Seeds ahead of them.
+      - uses: actions/cache@v4
+        with:
+          path: e2e/.seed-order.json
+          key: e2e-seed-order-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: e2e-seed-order-
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm e2e:guards
+
+      - run: pnpm e2e
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures
+          path: |
+            e2e/.failures
+            e2e/.stage/**/*.log
+          if-no-files-found: ignore
