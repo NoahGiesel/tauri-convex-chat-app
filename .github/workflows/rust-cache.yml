@@ -1,0 +1,63 @@
+name: Rust cache
+
+# Builds the Rust dependencies on master so that release.yml starts with them compiled.
+# A tag can read only its own caches and those of the default branch: a cache saved by one
+# release tag never reaches the next one, so without this workflow every release compiled from scratch.
+# This build ships nothing: it does not bundle, sign or upload.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "src-tauri/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/rust-cache.yml"
+  # Weekly, so the cache follows new stable Rust versions and GitHub does not evict it after 7 idle days.
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: rust-cache
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    strategy:
+      fail-fast: false
+      # Must match release.yml: same platforms, targets and args, or the cache keys and the compiled crates differ.
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      # shared-key must stay equal to the one in release.yml: it is what lets a release read this cache.
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: tauri-release
+
+      - run: pnpm install --frozen-lockfile
+
+      # `tauri build` runs cargo exactly as the release does, features included, so the cached crates match.
+      - run: pnpm tauri build --no-bundle ${{ matrix.args }}
