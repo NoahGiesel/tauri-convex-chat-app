@@ -8,9 +8,10 @@ import { it as italian } from '../src/i18n/it.ts';
 import { ro } from '../src/i18n/ro.ts';
 import PRESETS from '../src/themes/presets.json' with { type: 'json' };
 import { ASSET_TYPES, ASSETS, EXPIRED_INVITE_TOKEN, INTERFACE_WAIT_MS, MAIN_WINDOW, PASSWORD, POLL_MS, USERS } from './config.mjs';
+import { backendInUse } from './pool.mjs';
 import { reset } from './reset.mjs';
 import { scriptedUser } from './scripted-user.mjs';
-import { convexInStage } from './stage.mjs';
+import { runAsAdmin } from './stage.mjs';
 import { FOOTBALL_TEAMS, gifAddress, gifTitles, LIVE_DETAILS, LIVE_PLAYERS, matchOf, readStubLog } from './stub.mjs';
 import { waitUntil } from './wait.mjs';
 
@@ -717,7 +718,7 @@ function drivenUser(name) {
     async acceptWordleDuel({ hiddenWord }) {
       await press(wordleCardButton('game.accept'));
       await waitUntilShown(wordleCardButton('wordle.startRun'), `${name} could not start a Run after accepting`);
-      convexInStage(['run', 'e2eSeed:setWordleWord', JSON.stringify({ word: hiddenWord })]);
+      await runAsAdmin(backendInUse(), 'e2eSeed:setWordleWord', { word: hiddenWord });
     },
     /** Opens the Run in its own window and acts there. Found as the one new window, because its handle holds the Duel's ID. */
     async openWordleRun() {
@@ -764,7 +765,7 @@ function drivenUser(name) {
     async acceptGeoDuel({ places }) {
       await press(geoCardButton('game.accept'));
       await waitUntilShown(geoCardButton('geo.startRun'), `${name} could not start a Run after accepting`);
-      convexInStage(['run', 'e2eSeed:setGeoPlaces', JSON.stringify({ places })]);
+      await runAsAdmin(backendInUse(), 'e2eSeed:setGeoPlaces', { places });
     },
     /** Opens the Run in its own window, found as the one new window. */
     async openGeoRun() {
@@ -1175,7 +1176,7 @@ export async function twoFriendsWithChatOpen() {
  */
 export async function twoFriendsWithTeamPins() {
   await reset('football');
-  convexInStage(['run', 'footballMatches:tick']);
+  await runAsAdmin(backendInUse(), 'footballMatches:tick');
   const { alice, bob } = aliceAndBob();
   await alice.openChat(USERS.bob.name);
   await bob.openChat(USERS.alice.name);

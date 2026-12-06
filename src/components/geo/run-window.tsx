@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useI18n } from "@/i18n/i18n-provider";
+import { CONVEX_SITE_URL } from "@/lib/backend";
 import { errorKey } from "@/lib/errors";
 import { PIN_COLOR, ZONE_NAME, formatKm, formatPoints, getMapTheme, setMapTheme, type MapTheme } from "@/lib/geo";
 import { openLink } from "@/lib/links";
@@ -24,7 +25,7 @@ type Line = [LatLng, LatLng];
 type Photo = NonNullable<RoundView["place"]["photo"]>;
 
 /** Le foto arrivano dalla rotta `/geo/photo` del backend, che non dice mai quale posto siano. */
-const SITE_URL = import.meta.env.VITE_CONVEX_SITE_URL as string;
+const SITE_URL = CONVEX_SITE_URL;
 
 /** Sotto questa soglia il Round timer diventa rosso. */
 const LOW_TIME_MS = 10_000;

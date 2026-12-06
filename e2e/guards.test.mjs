@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, beforeEach, describe, it } from 'node:test';
-import { ROOT } from './config.mjs';
+import { BACKENDS, ROOT } from './config.mjs';
 import { buildEnv, commandEnv, confirmCleanEnv, confirmStage, findBusyPorts, confirmInstance, instanceCapability, macVersionProblem, parseRunArgs } from './guards.mjs';
 import { prepareStage } from './stage.mjs';
 
@@ -172,6 +172,17 @@ describe('the stage', () => {
     assert.throws(() => confirmStage(stage), /not the Test backend/);
   });
 
+  it("is confirmed for another backend on that backend's own ports", () => {
+    const [, second] = BACKENDS;
+    fs.writeFileSync(path.join(stage, '.env.local'), LOCAL_ENV.replace(':3310', `:${second.convexPort}`).replace(':3311', `:${second.sitePort}`));
+    assert.doesNotThrow(() => confirmStage(stage, second));
+  });
+
+  it('is refused when it names the ports of another backend than the one expected', () => {
+    fs.writeFileSync(path.join(stage, '.env.local'), LOCAL_ENV);
+    assert.throws(() => confirmStage(stage, BACKENDS[1]), /not the Test backend/);
+  });
+
   it('is refused when the deployment keeps its data outside the stage', () => {
     fs.writeFileSync(path.join(stage, '.env.local'), LOCAL_ENV);
     fs.rmSync(path.join(stage, '.convex'), { recursive: true });
@@ -182,6 +193,7 @@ describe('the stage', () => {
 describe('preparing the stage', () => {
   let root;
   let stage;
+  let projects;
   beforeEach(() => {
     root = tempDir();
     stage = path.join(root, 'e2e', '.stage');
@@ -192,22 +204,32 @@ describe('preparing the stage', () => {
     fs.writeFileSync(path.join(root, 'node_modules', 'pkg', 'index.js'), 'real');
     fs.writeFileSync(path.join(root, 'package.json'), '{}');
     fs.writeFileSync(path.join(root, 'e2e', 'stage-seed.ts'), 'seed');
+    projects = [path.join(stage, 'backend-0'), path.join(stage, 'backend-1')];
   });
 
-  it('puts the Seed file in the stage and leaves the repo convex folder alone', () => {
-    prepareStage(root, stage);
-    assert.equal(fs.readFileSync(path.join(stage, 'convex', 'e2eSeed.ts'), 'utf8'), 'seed');
-    assert.equal(fs.readFileSync(path.join(stage, 'convex', 'schema.ts'), 'utf8'), 'schema');
+  it('gives every backend a project folder with the Seed file, and leaves the repo convex folder alone', () => {
+    prepareStage(root, stage, projects);
+    for (const project of projects) {
+      assert.equal(fs.readFileSync(path.join(project, 'convex', 'e2eSeed.ts'), 'utf8'), 'seed');
+      assert.equal(fs.readFileSync(path.join(project, 'convex', 'schema.ts'), 'utf8'), 'schema');
+    }
     assert.deepEqual(fs.readdirSync(path.join(root, 'convex')), ['schema.ts']);
   });
 
-  it('starts from nothing, and does not reach through its node_modules link', () => {
-    prepareStage(root, stage);
+  it('starts from nothing, and does not reach through any node_modules link', () => {
+    prepareStage(root, stage, projects);
     fs.writeFileSync(path.join(stage, 'left-by-the-last-run'), 'old');
-    prepareStage(root, stage);
+    prepareStage(root, stage, projects);
     assert.equal(fs.existsSync(path.join(stage, 'left-by-the-last-run')), false);
     assert.equal(fs.readFileSync(path.join(root, 'node_modules', 'pkg', 'index.js'), 'utf8'), 'real');
-    assert.equal(fs.readFileSync(path.join(stage, 'node_modules', 'pkg', 'index.js'), 'utf8'), 'real');
+    for (const project of projects) assert.equal(fs.readFileSync(path.join(project, 'node_modules', 'pkg', 'index.js'), 'utf8'), 'real');
+  });
+
+  it("gives each backend its own ports, and none is the stub's or a WebDriver port", () => {
+    const ports = BACKENDS.flatMap((b) => [b.convexPort, b.sitePort]);
+    assert.equal(new Set(ports).size, ports.length);
+    assert.ok(!ports.includes(3312) && !ports.includes(4540) && !ports.includes(4541));
+    assert.equal(new Set(BACKENDS.map((b) => b.stage)).size, BACKENDS.length);
   });
 
   it('never holds Seed code in the real convex folder', () => {
@@ -220,6 +242,15 @@ describe('a running instance', () => {
 
   it('passes when it reports the Test backend', () => {
     assert.doesNotThrow(() => confirmInstance('alice', good));
+  });
+
+  it('passes when it reports the backend the last Reset gave it', () => {
+    const [, , third] = BACKENDS;
+    assert.doesNotThrow(() => confirmInstance('alice', { convexUrl: third.convexUrl, siteUrl: third.siteUrl }, third));
+  });
+
+  it('stops the run when it reports a Test backend other than the one the Reset gave it', () => {
+    assert.throws(() => confirmInstance('alice', good, BACKENDS[2]), /alice is not on the Test backend backend-2/);
   });
 
   for (const [what, report] of [

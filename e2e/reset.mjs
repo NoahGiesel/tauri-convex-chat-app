@@ -1,27 +1,36 @@
-// A Reset returns the Test backend to exactly one Seed. Fixtures own it, so it runs before every test.
+// A Reset puts the apps on a Test backend that holds exactly one Seed. Fixtures own it, so it runs before every test.
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP_URL, DRIVEN_USERS, IS_MAC, FAILURES, INTERFACE_WAIT_MS, MAIN_WINDOW, SESSIONS_FILE, TEST_RAN_FILE } from './config.mjs';
+import { APP_URL, BACKEND_STORAGE_KEY, BACKENDS, DRIVEN_USERS, IS_MAC, FAILURES, INTERFACE_WAIT_MS, MAIN_WINDOW, SEED_BACKEND, SESSIONS_FILE, TEST_RAN_FILE } from './config.mjs';
 import { confirmInstance } from './guards.mjs';
+import { backendFor, use } from './pool.mjs';
 import { screenshotName } from './report.mjs';
-import { importSeed } from './stage.mjs';
+import { loadSeedOrder, saveSeedOrder } from './seed-order.mjs';
 
 const WAIT = { timeout: INTERFACE_WAIT_MS, interval: 50 };
 
 const instance = (name) => browser.getInstance(name);
 const forEachInstance = (action) => Promise.all(DRIVEN_USERS.map((name) => action(instance(name), name)));
 
-/** Waits for the app page to load, then checks which backend this instance was built for. */
-async function confirmLoadedApp(b, name) {
+/** Waits for the app page to load, then checks that this instance talks to `backend`. */
+async function confirmLoadedApp(b, name, backend) {
   await b.waitUntil(() => b.execute(() => document.readyState === 'complete' && location.href !== 'about:blank'), {
     ...WAIT,
     timeoutMsg: `${name} did not load the app`,
   });
-  confirmInstance(name, await b.execute(() => window.__E2E__));
+  confirmInstance(name, await b.execute(() => window.__E2E__), backend);
 }
 
+const seedOrder = loadSeedOrder();
+let testTitle = '';
+beforeEach('the test that may ask for a Seed', function nameTheTest() {
+  testTitle = this.currentTest.fullTitle();
+});
+after("this run's order of Seeds, which run.mjs keeps after a full green run", () => saveSeedOrder(seedOrder));
+
 // A failing root hook runs no tests at all. Every spec reaches this through its Fixture, before any session exists.
-before('every instance is on the Test backend', () => forEachInstance(confirmLoadedApp));
+// The apps start on the address the Test build holds.
+before('every instance is on the Test backend', () => forEachInstance((b, name) => confirmLoadedApp(b, name, SEED_BACKEND)));
 
 /** A hung app answers nothing, and only the limit ends the wait. */
 function withinLimit(work, what) {
@@ -72,13 +81,20 @@ async function closePopouts(b) {
   await b.switchToWindow(MAIN_WINDOW);
 }
 
-/** This must come first of the page steps, because about:blank has no localStorage. */
-const prepareStorage = (b, name, signedIn) => {
+/** This must come first of the page steps, because about:blank has no localStorage. The app reads the backend at its start. */
+const prepareStorage = (b, name, signedIn, backend) => {
   const cookie = signedIn ? JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'))[name] : null;
-  return b.execute((session) => {
-    localStorage.clear();
-    if (session) localStorage.setItem('better-auth_cookie', session);
-  }, cookie);
+  const address = JSON.stringify({ convexUrl: backend.convexUrl, siteUrl: backend.siteUrl });
+  return b.execute(
+    (session, key, value) => {
+      localStorage.clear();
+      if (session) localStorage.setItem('better-auth_cookie', session);
+      localStorage.setItem(key, value);
+    },
+    cookie,
+    BACKEND_STORAGE_KEY,
+    address,
+  );
 };
 
 /** Live apps write into fresh data through `heartbeat` and `markRead`. `url()` returns before the navigation ends. */
@@ -101,7 +117,7 @@ async function leaveApp(b, name) {
   });
 }
 
-async function loadApp(b, name) {
+async function loadApp(b, name, backend) {
   if (IS_MAC) {
     // `reload()` returns before the page is gone, so the old page is marked and the wait is for one without the mark.
     await b.execute(() => {
@@ -115,13 +131,16 @@ async function loadApp(b, name) {
   } else {
     await b.url(APP_URL);
   }
-  await confirmLoadedApp(b, name);
+  await confirmLoadedApp(b, name, backend);
 }
 
+/** The backend left behind is loaded again only once the apps have left it, because live apps write into it. */
 export async function reset(seed, { signedIn = true } = {}) {
   await forEachInstance(closePopouts);
-  await forEachInstance((b, name) => prepareStorage(b, name, signedIn));
+  const upcoming = seedOrder.next(testTitle, seed, BACKENDS.length - 1);
+  const backend = await backendFor(seed);
+  await forEachInstance((b, name) => prepareStorage(b, name, signedIn, backend));
   await forEachInstance(leaveApp);
-  importSeed(seed);
-  await forEachInstance(loadApp);
+  use(backend, seed, upcoming);
+  await forEachInstance((b, name) => loadApp(b, name, backend));
 }

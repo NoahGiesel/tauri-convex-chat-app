@@ -25,10 +25,10 @@ Most scenarios are not written. The prototype proved the design with 8 tests and
 ## Rules that must not be broken
 
 1. **Never point the suite at the production Convex deployment.**
-2. **The target is not configurable.** The suite knows only `http://127.0.0.1:3310` and `http://127.0.0.1:3311`, set in its code. No flag or environment variable changes them.
+2. **The target is not configurable.** The suite knows only the five loopback Test backends in `BACKENDS` in `e2e/config.mjs`, on ports 3310 and 3311, 3320 and 3321, up to 3350 and 3351. No flag or environment variable changes them.
 3. **The developer's environment is not inherited.** The suite ignores `.env` files and removes every `CONVEX_*` variable from the commands it starts. This matters most for `convex import --replace-all`, which wipes whatever deployment it reaches.
 4. **Busy ports stop the run.** The service would otherwise drive an old app silently, and pass.
-5. **Every running app is checked.** Before the first sign-in, the suite reads `window.__E2E__` from every instance. A missing or non-loopback URL stops the run.
+5. **Every running app is checked.** Before the first sign-in, and after every Reset, the suite reads `window.__E2E__` from every instance. A missing URL, or any URL but the Test backend the Reset gave it, stops the run.
 6. **An app instance needs an explicit profile.** The harness creates one per instance and refuses to start without it, because a Test build could otherwise reach a real session.
 7. **The test secret stays a test secret.** `BETTER_AUTH_SECRET` is one fixed test-only value kept in the repo. It must never be used on a real deployment.
 8. **Seed code never enters the repo's `convex/` folder.** `npx convex deploy` works from that folder.
@@ -38,14 +38,14 @@ Most scenarios are not written. The prototype proved the design with 8 tests and
 
 The order matters. The work happens outside WDIO, because `wdio.conf` is evaluated once in the launcher and again in each worker.
 
-1. Check that ports 3310, 3311, 3312, 4540 and 4541 are free.
+1. Check that the ports of the five Test backends, 3312, 4540 and 4541 are free.
 2. Build the Test build. There is no skip flag and no cache, so a run never tests an old binary.
-3. Start the Test backend and the stub.
-4. Build the Seeds and their snapshots.
-
-Step 2 runs side by side with steps 3 and 4, which run in order. The build bakes in fixed addresses, so it needs nothing from the backend. The first failure in either branch stops the other branch's processes. The timing report lists each step, and its total is the time on the clock, not the sum of the steps.
+3. Start the stub, then the first Test backend.
+4. Build the Seeds and their snapshots on the first Test backend, while the other four start one at a time. Five `convex dev` started at once sometimes leave one that never pushes its functions.
 5. Run `wdio run`, one test at a time, on two instances: `alice` on 4540 and `bob` on 4541.
 6. Clean up, including after a failure: stop everything, wait for WebView2 to exit, and delete profiles with retries.
+
+Step 2 runs side by side with steps 3 and 4, which run in order. The build bakes in fixed addresses, so it needs nothing from the backends. The first failure in either branch stops the other branch's processes. The timing report lists each step, and its total is the time on the clock, not the sum of the steps.
 
 `pnpm e2e --grep "<test>"` runs matching tests only, with the same full start.
 
@@ -59,7 +59,8 @@ These are the only production files the harness needs. The prototype made all of
 |---|---|
 | `src-tauri/Cargo.toml` | Optional `tauri-plugin-wdio-webdriver`, behind a non-default `e2e` feature |
 | `src-tauri/src/lib.rs` | Add the plugin under `#[cfg(feature = "e2e")]` |
-| `src/main.tsx` | Under `import.meta.env.VITE_E2E`, publish `window.__E2E__` with the Convex URL |
+| `src/main.tsx` | Under `import.meta.env.VITE_E2E`, publish `window.__E2E__` with the Convex URL in use |
+| `src/lib/backend.ts` | The addresses the app uses. Under `import.meta.env.VITE_E2E` alone, they come from `localStorage` when a Reset wrote them there, and only a loopback address is accepted |
 | `src/hooks/use-updater.tsx` | Add `import.meta.env.VITE_E2E` to the early return of the automatic check |
 | `convex/r2.ts` | Use an optional `R2_ENDPOINT` in place of `https://${host}` |
 | `src/lib/giphy.ts` | Use an optional `VITE_GIPHY_API_URL` |
@@ -112,12 +113,12 @@ The step, `e2e/release-guard.mjs`, reads what a release names, so it fails early
 
 ## Test backend
 
-The Test backend is a fresh anonymous local Convex deployment that one run creates, owns and stops. It never uses a cloud deployment.
+A Test backend is a fresh anonymous local Convex deployment that one run creates, owns and stops. It never uses a cloud deployment. A run has five, side by side, listed in `BACKENDS`: the apps use one, and the others load the Seed the next test will likely want. See [Reset](#reset).
 
-- **Start it with `convex dev` from a disposable stage directory, `e2e/.stage`.** `convex dev` rewrites `.env.local` in its working directory. `npx convex dev --local` no longer exists.
-- **Prepare the stage.** Copy `convex/` and `package.json`, link `node_modules`, then copy the internal Seed file into the stage's `convex/`.
-- **Confirm the target.** Refuse to continue unless the stage's `.env.local` names the anonymous deployment on `127.0.0.1:3310`.
-- **Set `BETTER_AUTH_SECRET` before any auth call.** A later change makes every token mint return 500 while sign-in still returns 200. With no secret, Better Auth silently uses a public default.
+- **Start each with `convex dev` from its own project folder in a disposable stage, `e2e/.stage/backend-<n>`.** `convex dev` rewrites `.env.local` in its working directory. `npx convex dev --local` no longer exists.
+- **Prepare the stage.** For each backend, copy `convex/` and `package.json`, link `node_modules`, then copy the internal Seed file into its `convex/`. What the backends share stays in `e2e/.stage`: snapshots, sessions and the stub's files.
+- **Confirm the target.** Refuse every CLI call unless the folder's `.env.local` names the anonymous deployment on the ports of the backend it belongs to.
+- **Set `BETTER_AUTH_SECRET` on each backend before any auth call.** Variables are not part of a snapshot. The sessions made while building Seeds work on every backend, because all share the secret and the Seeds. A later change makes every token mint return 500 while sign-in still returns 200. With no secret, Better Auth silently uses a public default.
 - **Set the fake R2 values with `convex env set --from-file`:** `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and `R2_ENDPOINT=http://127.0.0.1:3312`. The same file sets `ESPN_BASE_URL=http://127.0.0.1:3312/espn`, which also keeps the Test backend's own crons off live ESPN.
 - **Pin the backend version** with `--local-backend-version`. The prototype used `precompiled-2026-10-22-1447815`. This flag and the port flags are hidden from `--help`, so an upgrade can change them.
 
@@ -153,17 +154,29 @@ Carol's `lastSeenAt`, the expired invite and the `football` Seed's closed and st
 
 ## Reset
 
-A Reset runs before every test, so tests never depend on order and any one can run alone. A Fixture consumes exactly one Seed, because a Reset replaces the whole database.
+A Reset runs before every test, so tests never depend on order and any one can run alone. A Fixture consumes exactly one Seed, because a Reset puts the apps on a backend whose whole database is that Seed.
+
+An import takes 1.5 to 3 seconds and a test about one, so a Reset does not wait for one. `e2e/pool.mjs` keeps the five Test backends:
+
+- A Reset takes a backend other than the one in use that already holds the Seed, or is loading it. With none, it loads the Seed into a spare backend and waits. That is a miss.
+- The backend the apps leave starts loading the same Seed in the background, once they have left it.
+- The guess for the idle backends is the Seed of the test now running, because tests in a row mostly share one. All idle backends but one load it. The one left keeps its Seed, for a run that goes back to it.
+- A full green run keeps the order in which its tests asked for Seeds in `e2e/.seed-order.json`, which git ignores. The next run looks ahead in it: the idle backends load the Seeds of the next tests, so a change of Seed is ready before the test that wants it. A test the order does not know falls back to the guess above. A filtered run neither writes nor needs it.
+- Imports on one backend run one after another, never two at once.
+- **Profiles move to the backend's issuer after each import.** A profile is found by `tokenIdentifier`, `issuer|subject`, and the issuer is the address of the backend that signs the token. Seeds are built on the first backend, so on any other the app would not find its profile and would make an empty one. `e2eSeed:rehomeProfiles` rewrites them right after the import, before any app loads.
 
 The Fixture owns the sequence, in this order:
 
 1. Close any popouts left open.
-2. Clear `localStorage` and restore each user's session, except for `signedOut`, which starts with none. This must come first, because `about:blank` has no `localStorage`.
-3. Take both instances to `about:blank`. Wait until each one really is there, because `url()` returns before the navigation ends.
-4. Run `convex import --replace-all --yes <seed>.zip`.
-5. Load the app in both instances, and wait until each one has loaded.
+2. Take a backend that holds the Seed from the pool, waiting if it is still loading.
+3. Clear `localStorage`, restore each user's session, except for `signedOut`, which starts with none, and write the backend's addresses under `e2e-backend`. This must come before step 4, because `about:blank` has no `localStorage`.
+4. Take both instances to `about:blank`. Wait until each one really is there, because `url()` returns before the navigation ends.
+5. Tell the pool the apps have left their backend, which starts loading it again.
+6. Load the app in both instances, wait until each one has loaded, and check that each is on the backend from step 2.
 
-Step 3 is required. Live apps write into freshly imported data through `heartbeat` and `markRead`, on every run.
+Steps 4 and 5 come in this order on purpose. Live apps write through `heartbeat` and `markRead`, so a backend is loaded again only once no app uses it.
+
+A Scripted user, and a function a test calls, act on the backend the apps use. Tests and Seeds call functions with `runAsAdmin` in `e2e/stage.mjs`, which uses the admin key of the backend's folder the way `convex run` does, without starting a CLI process. Imports and exports still go through the CLI.
 
 Stub files are not touched by a Reset.
 
@@ -402,7 +415,19 @@ These come from one machine with very little data. Treat them as orders of magni
 | Four profile tests, Fixtures included | 10 s |
 | Seven appearance tests and the language walk, Fixtures included | 24 s |
 
-**A full run should take about 7 minutes.** That is an estimate: 75 scenarios at about 5 s each, plus about 40 s to start.
+**With one Test backend, a full run of 100 tests took about 8 minutes.** `convex import` took 317 s of the 418 s of tests: 3.1 s per Reset, 2.5 s even for `base`.
+
+With five Test backends, measured on a machine with 14 cores and 32 GB:
+
+| Step | Time |
+|---|---|
+| One import, alone / four at once | 1.4 s / 1.8 s each |
+| One import while tests run, in the background | Median 3.2 s |
+| Five `convex dev` started in turn | About 3 s each |
+| Full run, no order of Seeds from a past run | 224 s |
+| Full run, with the order of the last full green run | 157 to 163 s, three runs in a row |
+
+The run warns over 10 minutes. A full run should stay under 3 minutes once a full green run has left its order of Seeds.
 
 ## Release process
 

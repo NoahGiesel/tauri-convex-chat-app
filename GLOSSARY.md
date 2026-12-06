@@ -5,7 +5,7 @@ A private desktop chat for a few friends. This glossary holds the project-specif
 ## Language
 
 **Test backend**:
-The disposable backend that a single run of the E2E suite owns. It holds only Seeds and data created by the tests, and it never holds real data.
+One of the disposable backends that a single run of the E2E suite owns. A run has several side by side: the apps use one while the others load Seeds. Each holds only Seeds and data created by the tests, and never holds real data.
 _Avoid_: Dev deployment, local deployment
 
 **Test build**:
@@ -21,7 +21,7 @@ The Seed holding the users that all other Seeds share, and nothing else.
 _Avoid_: Default Seed, users Seed
 
 **Reset**:
-Returning the Test backend to exactly one Seed before a test starts.
+Putting the apps on a Test backend that holds exactly one Seed, before a test starts.
 _Avoid_: Cleanup, teardown
 
 **Driven user**:

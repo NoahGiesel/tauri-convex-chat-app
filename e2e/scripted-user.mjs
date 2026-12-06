@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { api } from '../convex/_generated/api.js';
 import { SESSIONS_FILE } from './config.mjs';
+import { backendInUse } from './pool.mjs';
 import { clientFor } from './session-client.mjs';
 import { waitUntil } from './wait.mjs';
 
@@ -10,7 +11,7 @@ import { waitUntil } from './wait.mjs';
 const PAGE_SIZE = 30;
 
 export async function scriptedUser(name) {
-  const client = await clientFor(JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'))[name], name);
+  const client = await clientFor(JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'))[name], name, backendInUse());
   /** By title, because IDs differ between runs. */
   const chat = async (title) => (await client.query(api.conversations.list, {})).find((c) => c.title === title);
   const chatId = async (title) => {

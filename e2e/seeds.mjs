@@ -12,6 +12,7 @@ import {
   HISTORY_MESSAGES,
   MEDIA_SEED,
   PASSWORD,
+  SEED_BACKEND,
   SESSIONS_FILE,
   SITE_URL,
   SNAPSHOTS,
@@ -20,7 +21,7 @@ import {
   USERS,
 } from './config.mjs';
 import { clientFor } from './session-client.mjs';
-import { convexInStage, importSeed } from './stage.mjs';
+import { convexInStage, importSeed, runAsAdmin } from './stage.mjs';
 import { espnEvent, espnStandings, FOOTBALL_TEAMS, footballMatches, footballSchedules, SEEDED_MATCHES, SEEDED_PINS, SEEDED_SCHEDULES, SEEDED_STANDINGS } from './stub.mjs';
 
 /** Carol's last sign of life in the `groups` Seed. Far past the 2 minutes that count as online, so "Last online" reads the same all run. */
@@ -48,7 +49,7 @@ function snapshot(seed, { withFiles = false } = {}) {
 async function buildBase() {
   const users = {};
   for (const [key, user] of Object.entries(USERS)) users[key] = await signUp(user);
-  convexInStage(['run', 'e2eSeed:fixAvatars']);
+  await runAsAdmin(SEED_BACKEND, 'e2eSeed:fixAvatars');
   snapshot('base');
   return users;
 }
@@ -68,10 +69,10 @@ async function buildFriends({ alice, bob }) {
 }
 
 /** Branches from `base`, so that Seed goes back in first. No public function can make an invite that has expired. */
-function buildExpiredInvite() {
+async function buildExpiredInvite() {
   importSeed('base');
   const invite = { token: EXPIRED_INVITE_TOKEN, createdByEmail: USERS.alice.email };
-  convexInStage(['run', 'e2eSeed:expiredInvite', JSON.stringify(invite)]);
+  await runAsAdmin(SEED_BACKEND, 'e2eSeed:expiredInvite', invite);
   snapshot('expired-invite');
 }
 
@@ -98,7 +99,7 @@ async function buildGroups({ alice, bob, carol }) {
   });
   await carol.client.mutation(api.messages.send, { conversationId, body: 'Seeded group hello' });
   const away = { email: USERS.carol.email, lastSeenAt: Date.now() - CAROL_AWAY_MS };
-  convexInStage(['run', 'e2eSeed:setLastSeenAt', JSON.stringify(away)]);
+  await runAsAdmin(SEED_BACKEND, 'e2eSeed:setLastSeenAt', away);
   snapshot('groups');
 }
 
@@ -129,15 +130,15 @@ async function buildMedia({ alice }, conversationId) {
   await sendAsset(alice, conversationId, MEDIA_SEED.video);
   const { url, caption } = MEDIA_SEED.link;
   await alice.client.mutation(api.messages.send, { conversationId, body: `${caption} ${url}` });
-  convexInStage(['run', 'previews:save', JSON.stringify({ url, ok: true, ...MEDIA_SEED.preview })]);
+  await runAsAdmin(SEED_BACKEND, 'previews:save', { url, ok: true, ...MEDIA_SEED.preview });
   await setAvatar(alice, MEDIA_SEED.avatar);
   snapshot('media', { withFiles: true });
 }
 
-/** Waits until no scheduled function is left, such as the next-match lookups a pin starts. Each look is a CLI call. */
+/** Waits until no scheduled function is left, such as the next-match lookups a pin starts. */
 async function untilNoPendingJobs() {
   const end = Date.now() + TEST_LIMIT_MS;
-  while (Number(convexInStage(['run', 'e2eSeed:pendingJobs']).stdout.trim()) > 0) {
+  while ((await runAsAdmin(SEED_BACKEND, 'e2eSeed:pendingJobs')) > 0) {
     if (Date.now() > end) throw new Error('the football Seed still has scheduled functions running');
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
@@ -151,12 +152,12 @@ async function buildFootball(users) {
   importSeed('groups');
   const friends = {};
   for (const [key, user] of Object.entries(FOOTBALL_FRIENDS)) friends[key] = await signUp(user);
-  convexInStage(['run', 'e2eSeed:fixAvatars']);
+  await runAsAdmin(SEED_BACKEND, 'e2eSeed:fixAvatars');
   const carolChat = (await users.alice.client.query(api.conversations.list, {})).find((c) => c.title === USERS.carol.name);
   const chats = { carol: carolChat._id };
   for (const key of Object.keys(FOOTBALL_FRIENDS)) chats[key] = await befriend(users.alice, friends[key]);
 
-  convexInStage(['run', 'footballTeams:rebuildIndex']);
+  await runAsAdmin(SEED_BACKEND, 'footballTeams:rebuildIndex');
   for (const [friend, teams] of Object.entries(SEEDED_PINS)) {
     for (const team of teams) await users.alice.client.mutation(api.teamPins.add, { conversationId: chats[friend], teamId: FOOTBALL_TEAMS[team].id });
   }
@@ -172,7 +173,7 @@ async function buildFootball(users) {
   const pointers = (byTeam) => Object.entries(byTeam).map(([team, name]) => ({ teamId: FOOTBALL_TEAMS[team].id, eventId: matches[name].eventId }));
   const names = [...Object.values(SEEDED_MATCHES.last), ...Object.values(SEEDED_MATCHES.next)];
   const seed = { matches: names.map(seeded), last: pointers(SEEDED_MATCHES.last), next: pointers(SEEDED_MATCHES.next) };
-  convexInStage(['run', 'e2eSeed:seedFootballMatches', JSON.stringify(seed)]);
+  await runAsAdmin(SEED_BACKEND, 'e2eSeed:seedFootballMatches', seed);
 
   // The drawer's Matches and Standings tabs: the schedules of the three teams of Alice's chat with Carol, and
   // the tables of their competitions. Canned ESPN answers, read by the app's parsers, written after the pins'
@@ -183,7 +184,7 @@ async function buildFootball(users) {
     standings: SEEDED_STANDINGS.map((league) => ({ league, json: espnStandings(league) })),
     fetchedAt: now,
   };
-  convexInStage(['run', 'e2eSeed:seedFootballSchedulesAndStandings', JSON.stringify(drawer)]);
+  await runAsAdmin(SEED_BACKEND, 'e2eSeed:seedFootballSchedulesAndStandings', drawer);
   snapshot('football');
 }
 
@@ -191,7 +192,7 @@ export async function buildSeeds() {
   fs.mkdirSync(SNAPSHOTS, { recursive: true });
   const users = await buildBase();
   const directChat = await buildFriends(users);
-  buildExpiredInvite();
+  await buildExpiredInvite();
   await buildHistory(users, directChat);
   await buildGroups(users);
   await buildMedia(users, directChat);

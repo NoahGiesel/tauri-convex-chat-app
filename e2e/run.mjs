@@ -1,13 +1,13 @@
 // `pnpm e2e`. The work happens here and not in wdio.conf, which is evaluated once per process.
-// The order: check ports; build, and meanwhile start the Test backend and build Seeds; run WDIO; clean up even after a failure.
+// The order: check ports; build, and meanwhile start the Test backends and build Seeds; run WDIO; clean up even after a failure.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DRIVEN_USERS, E2E_DIR, EXE, FAILURES, IDENTIFIER, IS_MAC, PORTS, PROFILES, ROOT, SITE_URL, STAGE, STUB_URL, TEST_RAN_FILE, TEST_SECRET } from './config.mjs';
+import { BACKENDS, DRIVEN_USERS, E2E_DIR, EXE, FAILURES, IDENTIFIER, IS_MAC, PORTS, PROFILES, ROOT, SEED_BACKEND, SEED_ORDER_FILE, SEED_ORDER_RECORD, STAGE, STUB_URL, TEST_RAN_FILE, TEST_SECRET } from './config.mjs';
 import { buildEnv, commandEnv, confirmStage, findBusyPorts, macVersionProblem, parseRunArgs } from './guards.mjs';
 import { timingReport } from './report.mjs';
 import { buildSeeds } from './seeds.mjs';
-import { convexInStage, prepareStage, startBackend } from './stage.mjs';
+import { convexInBackground, prepareStage, startBackend } from './stage.mjs';
 import { ESPN_PREFIX, STUB_READY } from './stub.mjs';
 
 let grep;
@@ -137,35 +137,60 @@ function watch(what, child) {
 ${output}`)));
   });
   died.catch(() => {});
-  const untilPrinted = (text, description) => Promise.race([waitFor(description, async () => output.includes(text)), died]);
+  // A process that hangs says why only in what it printed, so a timeout carries the end of it.
+  const untilPrinted = (text, description) =>
+    Promise.race([
+      waitFor(description, async () => output.includes(text)).catch((err) => {
+        throw new Error(`${err.message}. It printed:\n${output.slice(-2000)}`);
+      }),
+      died,
+    ]);
   return { died, untilPrinted };
 }
 
-async function startTestBackend() {
+const ENV_FILE = path.join(STAGE, 'e2e.env');
+
+/** Variables are not part of a snapshot, so every backend gets its own, before any auth call. */
+async function startOneBackend(backend, envFile = ENV_FILE) {
+  const convexDev = watch(`convex dev of ${backend.name}`, track(startBackend(backend)));
+  const orDied = (work) => Promise.race([work, convexDev.died]);
+
+  // A write during the first push fails with an OCC error, so the variables below must wait for it.
+  // Polling the auth routes instead would be an auth call before the secret exists.
+  await convexDev.untilPrinted('Convex functions ready', `the first function push of ${backend.name}`);
+  confirmStage(backend.stage, backend);
+
+  // Before any auth call: with no secret, Better Auth silently uses a public default.
+  await orDied(convexInBackground(['env', 'set', 'BETTER_AUTH_SECRET', TEST_SECRET], backend));
+  await orDied(convexInBackground(['env', 'set', '--from-file', envFile], backend));
+  await orDied(waitFor(`auth routes of ${backend.name}`, async () => (await fetch(`${backend.siteUrl}/api/auth/ok`)).ok));
+}
+
+/** The stub and the backend Seeds are built on. The other backends start after it, while Seeds build. */
+async function startSeedBackend() {
   prepareStage();
   // Its own process: a Seed's CLI call blocks this one while Convex may be calling the stub.
   const stub = watch('the stub', track(spawn(process.execPath, [path.join(E2E_DIR, 'stub.mjs')], { cwd: E2E_DIR, env: commandEnv(), stdio: ['ignore', 'pipe', 'pipe'] })));
   await stub.untilPrinted(STUB_READY, 'the stub');
-  const backend = watch('convex dev', track(startBackend()));
 
-  // A write during the first push fails with an OCC error, so the variables below must wait for it.
-  // Polling the auth routes instead would be an auth call before the secret exists.
-  await backend.untilPrinted('Convex functions ready', 'the first function push');
-  confirmStage(STAGE);
-
-  // Before any auth call: with no secret, Better Auth silently uses a public default.
-  convexInStage(['env', 'set', 'BETTER_AUTH_SECRET', TEST_SECRET]);
-  fs.writeFileSync(path.join(STAGE, 'e2e.env'), [
+  fs.writeFileSync(ENV_FILE, [
     'R2_ACCOUNT_ID=e2e',
     'R2_ACCESS_KEY_ID=e2e',
     'R2_SECRET_ACCESS_KEY=e2e',
     'R2_BUCKET=e2e',
     `R2_ENDPOINT=${STUB_URL}`,
-    // Also keeps the Test backend's own crons off live ESPN. A release stops if production sets it.
+    // Also keeps the Test backends' own crons off live ESPN. A release stops if production sets it.
     `ESPN_BASE_URL=${STUB_URL}${ESPN_PREFIX}`,
   ].join('\n'));
-  convexInStage(['env', 'set', '--from-file', 'e2e.env']);
-  await Promise.race([waitFor('auth routes', async () => (await fetch(`${SITE_URL}/api/auth/ok`)).ok), backend.died]);
+  await startOneBackend(SEED_BACKEND);
+}
+
+/**
+ * One at a time: five `convex dev` started at once sometimes leave one that never pushes its functions, seen once in
+ * five tries. Started in turn, each takes about 3 s, and 40 starts in a row all worked.
+ */
+async function startOtherBackends() {
+  for (const backend of BACKENDS.filter((b) => b !== SEED_BACKEND)) await startOneBackend(backend);
 }
 
 async function removeWithRetries(target) {
@@ -198,6 +223,8 @@ async function runTests() {
   });
   // WDIO calls a run with nothing to do a success, and a mistyped test name must not look green.
   if (!fs.existsSync(TEST_RAN_FILE)) throw new Error(grep ? `no test matches "${grep}"` : 'no test ran');
+  // Only a full green run: a filtered one would leave out most of the order.
+  if (!grep) fs.copyFileSync(SEED_ORDER_RECORD, SEED_ORDER_FILE);
 }
 
 async function cleanUp() {
@@ -261,8 +288,12 @@ try {
   await together(
     () => timed('building the Test build', buildTestBuild),
     async () => {
-      await timed('starting the Test backend and the stub', startTestBackend);
-      await timed('building Seeds', buildSeeds);
+      await timed('starting the stub and the Seed backend', startSeedBackend);
+      // Seeds need the Seed backend alone. The others start meanwhile, and the tests wait for both.
+      await together(
+        () => timed('starting the other Test backends', startOtherBackends),
+        () => timed('building Seeds', buildSeeds),
+      );
     },
   );
   await makeProfiles();

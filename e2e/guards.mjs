@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { CONVEX_URL, DEPLOYMENT, DRIVEN_USERS, EXE, PROFILES, SITE_URL, STUB_URL } from './config.mjs';
+import { CONVEX_URL, DEPLOYMENT, DRIVEN_USERS, EXE, PROFILES, SEED_BACKEND, SITE_URL, STUB_URL } from './config.mjs';
 
 const namesATarget = (key) => /^(CONVEX_|VITE_)/i.test(key);
 
@@ -67,11 +67,12 @@ function readEnvFile(file) {
 /**
  * Must pass before any Seed or Reset. The CLI acts on what this file names, and it reuses an
  * anonymous deployment from the home folder if one has the same name, so the data must be in the stage.
+ * `backend` is the entry of `BACKENDS` that this folder belongs to: its ports are the only ones accepted.
  */
-export function confirmStage(stage) {
+export function confirmStage(stage, backend = SEED_BACKEND) {
   // The CLI writes the VITE_ names here because the stage's package.json has Vite.
   const { CONVEX_DEPLOYMENT, VITE_CONVEX_URL, VITE_CONVEX_SITE_URL } = readEnvFile(path.join(stage, '.env.local'));
-  if (CONVEX_DEPLOYMENT !== DEPLOYMENT || VITE_CONVEX_URL !== CONVEX_URL || VITE_CONVEX_SITE_URL !== SITE_URL) {
+  if (CONVEX_DEPLOYMENT !== DEPLOYMENT || VITE_CONVEX_URL !== backend.convexUrl || VITE_CONVEX_SITE_URL !== backend.siteUrl) {
     throw new Error(`${stage} is not the Test backend: it names ${CONVEX_DEPLOYMENT ?? 'no deployment'} at ${VITE_CONVEX_URL ?? 'no URL'}`);
   }
   if (!fs.existsSync(path.join(stage, '.convex', 'local', 'default', 'config.json'))) {
@@ -79,10 +80,10 @@ export function confirmStage(stage) {
   }
 }
 
-/** `report` is what the running app published in `window.__E2E__`. */
-export function confirmInstance(name, report) {
-  if (report?.convexUrl !== CONVEX_URL || report?.siteUrl !== SITE_URL) {
-    throw new Error(`${name} is not on the Test backend: it reports ${JSON.stringify(report) ?? 'nothing'}`);
+/** `report` is what the running app published in `window.__E2E__`, and `backend` the one the last Reset gave it. */
+export function confirmInstance(name, report, backend = SEED_BACKEND) {
+  if (report?.convexUrl !== backend.convexUrl || report?.siteUrl !== backend.siteUrl) {
+    throw new Error(`${name} is not on the Test backend ${backend.name}: it reports ${JSON.stringify(report) ?? 'nothing'}`);
   }
 }
 

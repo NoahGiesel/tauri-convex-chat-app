@@ -26,6 +26,25 @@ export const fixAvatars = internalMutation({
   },
 });
 
+/**
+ * A profile is found by `tokenIdentifier`, which is `issuer|subject`, and the issuer is the address of the backend that
+ * signs the token. Seeds are built on one Test backend, so on any other the imported profiles name the wrong issuer, and
+ * the app would make an empty profile for each user. This moves them to `toIssuer`, the backend they were imported into.
+ */
+export const rehomeProfiles = internalMutation({
+  args: { fromIssuer: v.string(), toIssuer: v.string() },
+  handler: async (ctx, { fromIssuer, toIssuer }) => {
+    const prefix = `${fromIssuer}|`;
+    // A Seed holds a handful of profiles, so all of them fit in one read.
+    const profiles = await ctx.db.query("profiles").collect();
+    for (const profile of profiles) {
+      if (!profile.tokenIdentifier.startsWith(prefix)) throw new Error(`a profile names another issuer: ${profile.tokenIdentifier}`);
+      await ctx.db.patch("profiles", profile._id, { tokenIdentifier: `${toIssuer}|${profile.tokenIdentifier.slice(prefix.length)}` });
+    }
+    return profiles.length;
+  },
+});
+
 /** Public functions only make invites that are valid for 7 days. */
 export const expiredInvite = internalMutation({
   args: { token: v.string(), createdByEmail: v.string() },
