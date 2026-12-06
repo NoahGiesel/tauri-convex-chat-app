@@ -68,7 +68,12 @@ export type ErrorCode =
   | "team_already_pinned"
   | "unknown_team"
   | "match_not_in_schedule"
-  | "too_many_match_opens";
+  | "too_many_match_opens"
+  | "invalid_emoji_name"
+  | "emoji_name_taken"
+  | "too_many_emojis"
+  | "emoji_not_found"
+  | "emoji_already_owned";
 
 export const fail = (code: ErrorCode) => new ConvexError({ code });
 

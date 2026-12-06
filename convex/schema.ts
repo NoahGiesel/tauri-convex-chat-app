@@ -191,10 +191,24 @@ export default defineSchema({
     .index("by_conversation", ["conversationId"])
     .index("by_conversation_and_profile", ["conversationId", "profileId"]),
 
+  /**
+   * Emoji personalizzate (immagini o GIF): ognuno ha il suo set e le usa scrivendo `:nome:`.
+   * Copiare quella di un altro crea una riga nuova per sé che usa lo stesso file.
+   * Togliendola dal proprio set la riga resta con `removedAt`: messaggi, reazioni e copie altrui continuano a mostrarla.
+   */
+  customEmojis: defineTable({
+    ownerId: v.id("profiles"),
+    /** Il comando, senza i due punti: minuscolo, da 2 a 32 tra lettere, cifre e `_`. Unico nel set attivo del proprietario. */
+    name: v.string(),
+    storageId: v.id("_storage"),
+    removedAt: v.optional(v.number()),
+  }).index("by_ownerId_and_removedAt_and_name", ["ownerId", "removedAt", "name"]),
+
   /** Reazioni con emoji ai messaggi: una riga per persona ed emoji. */
   reactions: defineTable({
     messageId: v.id("messages"),
     profileId: v.id("profiles"),
+    /** Un'emoji Unicode, oppure `custom:<id>` per un'emoji personalizzata. */
     emoji: v.string(),
   })
     .index("by_message", ["messageId"])
@@ -253,6 +267,11 @@ export default defineSchema({
         v.literal("flip"),
       ),
     ),
+    /**
+     * Le emoji personalizzate del testo: per ogni `:nome:` scritto, quale emoji era nel set dell'autore
+     * quando ha inviato (o modificato) il messaggio. Così tutti vedono la stessa immagine, anche chi non ce l'ha.
+     */
+    emojis: v.optional(v.array(v.object({ name: v.string(), emojiId: v.id("customEmojis") }))),
     /** Testo del messaggio; per `kind: "gif"` è l'indirizzo della GIF (solo GIPHY). */
     body: v.string(),
     /** Il messaggio a cui questo risponde (della stessa chat); può essere stato eliminato nel frattempo. */

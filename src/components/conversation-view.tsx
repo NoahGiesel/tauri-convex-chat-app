@@ -6,7 +6,9 @@ import { ArrowDown, Ban, Clock, FileText, Film, Images, Loader2, Maximize2, Pape
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Avatar } from "@/components/avatar";
+import { useMyEmojis } from "@/components/custom-emoji";
 import { EmojiGifPicker, type PickerTab } from "@/components/emoji-gif-picker";
+import { emojiNamesIn } from "../../convex/emojiRules";
 import { MediaLightbox, type LightboxItem } from "@/components/media-lightbox";
 import { GameCard } from "@/components/game-card";
 import { CoroCard } from "@/components/coro-card";
@@ -126,6 +128,7 @@ export function ConversationView({
   // Aggiornamento ottimistico: il messaggio compare subito nella lista e viene sostituito da quello vero
   // appena il server risponde (se il server lo rifiuta sparisce da solo e il testo torna nel campo).
   const myProfile = useQuery(api.users.me);
+  const myEmojis = useMyEmojis();
   const showOptimistically = (
     store: OptimisticLocalStore,
     kind: "text" | "gif",
@@ -150,6 +153,8 @@ export function ConversationView({
         authorAvatarUrl: myProfile.avatarUrl,
         mine: true,
         reactions: [],
+        // Le stesse emoji che il server risolverà dal mio set.
+        emojis: kind === "text" ? emojiNamesIn(body).flatMap((name) => myEmojis.filter((e) => e.name === name)) : [],
         editedAt: null,
         style,
         gifQuery,
@@ -1063,7 +1068,7 @@ export function ConversationView({
                 ) : m.kind === "media" && m.attachments.length > 0 ? (
                   <div>
                     {m.body && (
-                      <MessageBody style={null} body={m.body} authorName={m.authorName} edited={false} hoverTime={hoverTime} onReply={canReply ? () => startReply(m) : undefined} className={row.head ? "mt-[3px]" : undefined} />
+                      <MessageBody style={null} body={m.body} authorName={m.authorName} edited={false} hoverTime={hoverTime} onReply={canReply ? () => startReply(m) : undefined} emojis={m.emojis} className={row.head ? "mt-[3px]" : undefined} />
                     )}
                     <div className="mt-1 flex flex-wrap gap-2">
                       {m.attachments.map((a, i) => {
@@ -1158,6 +1163,7 @@ export function ConversationView({
                       edited={!!m.editedAt}
                       hoverTime={hoverTime}
                       onReply={canReply ? () => startReply(m) : undefined}
+                      emojis={m.emojis}
                       className={row.head && !m.replyTo ? "mt-[3px]" : undefined}
                     />
                     )
@@ -1359,6 +1365,7 @@ export function ConversationView({
                 tab={picker}
                 onTab={setPicker}
                 onEmoji={insertEmoji}
+                onCustomEmoji={(emoji) => insertEmoji(`:${emoji.name}:`)}
                 onGif={(url, query) => void submitGif(url, query)}
               />
             </div>

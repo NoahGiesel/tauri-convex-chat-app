@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Reply } from "lucide-react";
 import { useI18n } from "@/i18n/i18n-provider";
+import { RichText, type CustomEmojiView } from "@/components/custom-emoji";
 import { SourceLink } from "@/components/source-link";
+import { splitEmoji } from "../../convex/emojiRules";
 import { openLink, splitLinks } from "@/lib/links";
 import { splitCommand } from "@/lib/commands";
 import { parseBlocks } from "@/lib/markdown-blocks";
@@ -21,6 +23,8 @@ interface Props {
   hoverTime?: string;
   /** "Rispondi" semitrasparente in fondo al testo, visibile al passaggio del mouse sul messaggio. */
   onReply?: () => void;
+  /** Le emoji personalizzate del messaggio: i loro comandi `:nome:` si mostrano come immagini. */
+  emojis?: CustomEmojiView[];
   className?: string;
 }
 
@@ -199,23 +203,31 @@ export function Markdown({ text }: { text: string }) {
   );
 }
 
-/** Quante emoji ci sono se il messaggio è fatto solo di emoji (e spazi) e ne ha al massimo 12; altrimenti 0. */
-const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3\s]+$/u;
-function emojiCount(body: string): number {
-  const text = body.trim();
-  if (!text || !EMOJI_ONLY.test(text) || !/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(text)) return 0;
+/**
+ * Quante emoji ci sono se il messaggio è fatto solo di emoji (e spazi) e ne ha al massimo 12; altrimenti 0.
+ * Contano anche le emoji personalizzate (i `:nome:` tra quelle del messaggio).
+ */
+const EMOJI_ONLY = /^[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3\s]*$/u;
+function emojiCount(body: string, emojis: CustomEmojiView[] | undefined): number {
+  const names = new Set(emojis?.map((e) => e.name));
+  let custom = 0;
+  const text = splitEmoji(body.trim(), (name) => names.has(name))
+    .map((part) => (part.type === "emoji" ? (custom++, "") : part.text))
+    .join("");
+  if (!EMOJI_ONLY.test(text)) return 0;
+  if (custom === 0 && !/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(text)) return 0;
   const compact = text.replace(/\s+/g, "");
-  const count = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter().segment(compact)].length : compact.length;
+  const unicode = compact === "" ? 0 : typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter().segment(compact)].length : compact.length;
+  const count = custom + unicode;
   return count <= 12 ? count : 0;
 }
 
 /** Una sola emoji: 4 volte il testo (60 px). Più emoji: 1,6 volte (24 px). */
-function emojiSize(body: string): string | false {
-  const n = emojiCount(body);
+function emojiSize(n: number): string | false {
   return n === 1 ? "text-[60px] leading-none" : n > 1 && "text-[24px] leading-tight";
 }
 
-function MessageBodyContent({ style, body, authorName, edited, hoverTime, onReply, className }: Props) {
+function MessageBodyContent({ style, body, authorName, edited, hoverTime, onReply, emojis, className }: Props) {
   const { t } = useI18n();
   const time: ReactNode = (
     <>
@@ -249,7 +261,7 @@ function MessageBodyContent({ style, body, authorName, edited, hoverTime, onRepl
       return (
         <p className={cn(base, "whitespace-pre-wrap italic", className)}>
           <span className="not-italic">✱ </span>
-          {authorName} <Linkified text={body} />
+          {authorName} <RichText text={body} emojis={emojis} />
           {suffix}
         </p>
       );
@@ -270,7 +282,7 @@ function MessageBodyContent({ style, body, authorName, edited, hoverTime, onRepl
     case "quote":
       return (
         <blockquote className={cn(base, "border-l-4 border-app-border-strong pl-3 whitespace-pre-wrap text-app-text-muted", className)}>
-          <Linkified text={body} />
+          <RichText text={body} emojis={emojis} />
           {suffix}
         </blockquote>
       );
@@ -281,7 +293,7 @@ function MessageBodyContent({ style, body, authorName, edited, hoverTime, onRepl
             title={t("chat.spoilerHint")}
             className="cursor-pointer rounded bg-app-raised px-1 text-transparent transition-colors select-none hover:bg-transparent hover:text-app-text hover:select-text"
           >
-            <Linkified text={body} />
+            <RichText text={body} emojis={emojis} />
           </span>
           {suffix}
         </p>
@@ -307,15 +319,16 @@ function MessageBodyContent({ style, body, authorName, edited, hoverTime, onRepl
       );
     default: {
       const command = splitCommand(body);
+      const count = emojiCount(body, emojis);
       return (
-        <p className={cn(base, "whitespace-pre-wrap", emojiSize(body), className)}>
+        <p className={cn(base, "whitespace-pre-wrap", emojiSize(count), className)}>
           {command ? (
             <>
               <span className="rounded-md bg-app-accent-soft px-1.5 py-0.5 font-mono text-[13px] font-semibold text-app-accent-text">{command.command}</span>
-              <Linkified text={command.rest} />
+              <RichText text={command.rest} emojis={emojis} />
             </>
           ) : (
-            <Linkified text={body} />
+            <RichText text={body} emojis={emojis} jumbo={count === 1} />
           )}
           {suffix}
         </p>

@@ -1,5 +1,7 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { reactionEmoji } from "./customEmojis";
+import { CUSTOM_REACTION_PREFIX } from "./emojiRules";
 import { fail, requireMember, requireProfile } from "./model";
 
 export const MAX_REACTIONS_PER_MESSAGE = 300;
@@ -19,7 +21,12 @@ export const toggle = mutation({
     await requireMember(ctx, message.conversationId, me._id);
 
     const emoji = args.emoji.trim();
-    if (emoji.length > 32 || !SINGLE_EMOJI.test(emoji)) throw fail("invalid_emoji");
+    if (emoji.startsWith(CUSTOM_REACTION_PREFIX)) {
+      // Un'emoji personalizzata qualsiasi (anche di un altro, per aggiungersi alla sua reazione), purché esista.
+      if (!(await reactionEmoji(ctx, emoji))) throw fail("invalid_emoji");
+    } else if (emoji.length > 32 || !SINGLE_EMOJI.test(emoji)) {
+      throw fail("invalid_emoji");
+    }
 
     const existing = await ctx.db
       .query("reactions")

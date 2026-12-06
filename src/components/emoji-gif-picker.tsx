@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
 import type { Theme } from "emoji-picker-react";
+import { CustomEmojiPanel, type CustomEmojiView } from "@/components/custom-emoji";
 import { useI18n } from "@/i18n/i18n-provider";
 import { fetchGifs, GIPHY_KEY, type GifResult } from "@/lib/giphy";
 import { cn } from "@/lib/utils";
@@ -8,7 +9,7 @@ import { useTheme } from "@/themes/theme-provider";
 // Il selettore emoji pesa parecchio: si scarica solo alla prima apertura.
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
-export type PickerTab = "emoji" | "gif";
+export type PickerTab = "emoji" | "custom" | "gif";
 
 /** I colori del selettore seguono il tema dell'app. */
 export const emojiVars = {
@@ -52,11 +53,14 @@ export function EmojiGifPicker({
   tab,
   onTab,
   onEmoji,
+  onCustomEmoji,
   onGif,
 }: {
   tab: PickerTab;
   onTab: (tab: PickerTab) => void;
   onEmoji: (emoji: string) => void;
+  /** Un'emoji del mio set: nel campo di scrittura diventa il suo comando `:nome:`. */
+  onCustomEmoji: (emoji: CustomEmojiView) => void;
   /** `query` sono le parole cercate nel pannello, se ce ne sono: chi riceve la GIF vede cosa è stato cercato. */
   onGif: (url: string, query?: string) => void;
 }) {
@@ -65,7 +69,7 @@ export function EmojiGifPicker({
   return (
     <div className="flex h-[420px] w-[min(360px,calc(100vw-48px))] flex-col overflow-hidden rounded-2xl border border-app-border-strong bg-app-panel shadow-2xl">
       <div role="tablist" className="flex gap-1 border-b border-app-border p-1.5">
-        {(["emoji", "gif"] as PickerTab[]).map((value) => (
+        {(["emoji", "custom", "gif"] as PickerTab[]).map((value) => (
           <button
             key={value}
             type="button"
@@ -77,7 +81,7 @@ export function EmojiGifPicker({
               tab === value ? "bg-app-accent-soft text-app-text-strong" : "text-app-text-muted hover:text-app-text",
             )}
           >
-            {value === "emoji" ? t("composer.emoji") : "GIF"}
+            {value === "emoji" ? t("composer.emoji") : value === "custom" ? t("customEmoji.tab") : "GIF"}
           </button>
         ))}
       </div>
@@ -85,6 +89,10 @@ export function EmojiGifPicker({
       {tab === "emoji" ? (
         <div className="min-h-0 flex-1">
           <EmojiPanel onEmoji={onEmoji} />
+        </div>
+      ) : tab === "custom" ? (
+        <div className="min-h-0 flex-1">
+          <CustomEmojiPanel onPick={onCustomEmoji} />
         </div>
       ) : (
         <GifTab onGif={onGif} />

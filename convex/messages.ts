@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { emojiView, reactionEmoji, resolveEmojis, type EmojiView } from "./customEmojis";
 import { avatarUrl, fail, getProfile, requireMember, requireProfile } from "./model";
 import { MAX_REACTIONS_PER_MESSAGE } from "./reactions";
 import { internal } from "./_generated/api";
@@ -64,6 +65,7 @@ async function postMessage(
     gifQuery,
     replyTo,
     hasLink: carriesLinks(kind, style, body) ? true : undefined,
+    emojis: kind === "gif" ? undefined : await resolveEmojis(ctx, me._id, body),
   });
   await ctx.db.patch("conversations", conversationId, { lastMessageAt: now });
 
@@ -111,6 +113,14 @@ export const list = query({
 
     const authors = new Map<Id<"profiles">, { name: string; avatarIndex: number; avatarUrl: string | null } | null>();
     const names = new Map<Id<"profiles">, string>();
+    const emojiViews = new Map<string, EmojiView | null>();
+    const viewOf = async (id: Id<"customEmojis">) => {
+      if (!emojiViews.has(id)) {
+        const e = await ctx.db.get("customEmojis", id);
+        emojiViews.set(id, e ? await emojiView(ctx, e) : null);
+      }
+      return emojiViews.get(id) ?? null;
+    };
     const nameOf = async (id: Id<"profiles">) => {
       if (!names.has(id)) names.set(id, (await ctx.db.get("profiles", id))?.name ?? "?");
       return names.get(id)!;
@@ -126,13 +136,17 @@ export const list = query({
         author = authors.get(message.authorId) ?? null;
       }
       // Reazioni raggruppate per emoji, nell'ordine in cui sono comparse.
-      const grouped = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
+      const grouped = new Map<string, { emoji: string; count: number; mine: boolean; names: string[]; custom: EmojiView | null }>();
       const reactionRows = await ctx.db
         .query("reactions")
         .withIndex("by_message", (q) => q.eq("messageId", message._id))
         .take(MAX_REACTIONS_PER_MESSAGE);
       for (const r of reactionRows) {
-        const g = grouped.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false, names: [] };
+        let g = grouped.get(r.emoji);
+        if (!g) {
+          const custom = await reactionEmoji(ctx, r.emoji);
+          g = { emoji: r.emoji, count: 0, mine: false, names: [], custom: custom ? await viewOf(custom._id) : null };
+        }
         g.count += 1;
         g.mine ||= r.profileId === me._id;
         if (g.names.length < 10) g.names.push(await nameOf(r.profileId));
@@ -181,6 +195,15 @@ export const list = query({
         authorAvatarUrl: author?.avatarUrl ?? null,
         mine: message.authorId === me._id,
         reactions: [...grouped.values()],
+        /** Le emoji personalizzate del testo, col nome con cui sono scritte (`:nome:`). */
+        emojis: (
+          await Promise.all(
+            (message.emojis ?? []).map(async ({ name, emojiId }) => {
+              const view = await viewOf(emojiId);
+              return view ? { ...view, name } : null;
+            }),
+          )
+        ).filter((e) => e !== null),
         editedAt: message.editedAt ?? null,
         style: message.style ?? null,
         gifQuery: message.gifQuery ?? null,
@@ -268,6 +291,7 @@ export const edit = mutation({
       body,
       editedAt: Date.now(),
       hasLink: carriesLinks(message.kind, message.style, body) ? true : undefined,
+      emojis: await resolveEmojis(ctx, me._id, body),
     });
   },
 });

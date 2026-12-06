@@ -3,16 +3,20 @@ import { useMutation } from "convex/react";
 import { Loader2, Pencil, Pin, PinOff, Reply, Sparkles, SmilePlus, Trash2 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { CustomEmoji, CustomEmojiPanel, type CustomEmojiView } from "@/components/custom-emoji";
 import { EmojiPanel } from "@/components/emoji-gif-picker";
 import { useI18n } from "@/i18n/i18n-provider";
 import { errorKey } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { CUSTOM_REACTION_PREFIX } from "../../convex/emojiRules";
 
 export interface ReactionSummary {
   emoji: string;
   count: number;
   mine: boolean;
   names: string[];
+  /** Per le reazioni con un'emoji personalizzata (`emoji` è `custom:<id>`). */
+  custom: CustomEmojiView | null;
 }
 
 const QUICK_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
@@ -45,7 +49,7 @@ export function ReactionChips({
         <button
           key={r.emoji}
           type="button"
-          title={r.names.join(", ") + (r.count > r.names.length ? ` +${r.count - r.names.length}` : "")}
+          title={(r.custom ? `:${r.custom.name}: · ` : "") + r.names.join(", ") + (r.count > r.names.length ? ` +${r.count - r.names.length}` : "")}
           aria-pressed={r.mine}
           onClick={() => react(r.emoji)}
           className={cn(
@@ -55,7 +59,12 @@ export function ReactionChips({
               : "border-app-border bg-app-field font-semibold text-app-text-soft hover:border-app-border-strong",
           )}
         >
-          <span className="text-[15px]">{r.emoji}</span>
+          {r.custom ? (
+            // Il clic sul chip aggiunge o toglie la reazione: per copiare l'emoji si usa il clic destro.
+            <CustomEmoji emoji={r.custom} clickToCopy={false} className="size-[18px]" />
+          ) : (
+            <span className="text-[15px]">{r.emoji}</span>
+          )}
           {r.count}
         </button>
       ))}
@@ -90,6 +99,7 @@ export function ReactionToolbar({
   const react = useToggleReaction(messageId, onError);
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [pickerTab, setPickerTab] = useState<"emoji" | "custom">("emoji");
   const [confirming, setConfirming] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -224,13 +234,43 @@ export function ReactionToolbar({
       </div>
 
       {open && (
-        <div className={cn("absolute right-0 h-[360px] w-[min(340px,calc(100vw-48px))] overflow-hidden rounded-2xl border border-app-border-strong bg-app-panel shadow-2xl", up ? "bottom-full mb-1" : "top-full mt-1")}>
-          <EmojiPanel
-            onEmoji={(emoji) => {
-              react(emoji);
-              setOpen(false);
-            }}
-          />
+        <div className={cn("absolute right-0 h-[400px] w-[min(340px,calc(100vw-48px))] overflow-hidden rounded-2xl border border-app-border-strong bg-app-panel shadow-2xl", up ? "bottom-full mb-1" : "top-full mt-1")}>
+          <div className="flex h-full flex-col">
+            <div role="tablist" className="flex gap-1 border-b border-app-border p-1.5">
+              {(["emoji", "custom"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={pickerTab === value}
+                  onClick={() => setPickerTab(value)}
+                  className={cn(
+                    "h-7 flex-1 rounded-lg text-sm font-bold transition-colors",
+                    pickerTab === value ? "bg-app-accent-soft text-app-text-strong" : "text-app-text-muted hover:text-app-text",
+                  )}
+                >
+                  {value === "emoji" ? t("composer.emoji") : t("customEmoji.tab")}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1">
+              {pickerTab === "emoji" ? (
+                <EmojiPanel
+                  onEmoji={(emoji) => {
+                    react(emoji);
+                    setOpen(false);
+                  }}
+                />
+              ) : (
+                <CustomEmojiPanel
+                  onPick={(emoji) => {
+                    react(`${CUSTOM_REACTION_PREFIX}${emoji.id}`);
+                    setOpen(false);
+                  }}
+                />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

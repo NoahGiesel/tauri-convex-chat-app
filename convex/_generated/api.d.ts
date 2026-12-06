@@ -15,6 +15,8 @@ import type * as conversations from "../conversations.js";
 import type * as coro from "../coro.js";
 import type * as coroRules from "../coroRules.js";
 import type * as crons from "../crons.js";
+import type * as customEmojis from "../customEmojis.js";
+import type * as emojiRules from "../emojiRules.js";
 import type * as espn from "../espn.js";
 import type * as footballLeagues from "../footballLeagues.js";
 import type * as footballMatches from "../footballMatches.js";
@@ -73,6 +75,8 @@ declare const fullApi: ApiFromModules<{
   coro: typeof coro;
   coroRules: typeof coroRules;
   crons: typeof crons;
+  customEmojis: typeof customEmojis;
+  emojiRules: typeof emojiRules;
   espn: typeof espn;
   footballLeagues: typeof footballLeagues;
   footballMatches: typeof footballMatches;
