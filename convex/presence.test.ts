@@ -83,6 +83,12 @@ describe("presence", () => {
     expect(await dave.query(api.presence.ofConversation, { conversationId: group })).toEqual([]);
   });
 
+  it("keeps an empty othersLastSeenAt in the chat list, so 0.1.46 apps do not crash", async () => {
+    const { alice, group } = await setup();
+    const row = (await alice.query(api.conversations.list, {}))!.find((c) => c._id === group)!;
+    expect(row.othersLastSeenAt).toEqual([]);
+  });
+
   it("going invisible shows the user offline at once, and the heartbeat stops", async () => {
     const { bob, alice, direct } = await setup();
     await bob.mutation(api.users.heartbeat, {});
