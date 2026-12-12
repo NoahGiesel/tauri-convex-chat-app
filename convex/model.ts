@@ -101,8 +101,26 @@ export const publicProfile = async (ctx: QueryCtx, p: Doc<"profiles">) => ({
   avatarIndex: p.avatarIndex,
   avatarUrl: await avatarUrl(ctx, p),
   bio: p.bio ?? null,
-  lastSeenAt: p.lastSeenAt,
 });
+
+/** "Ultimo accesso" di una persona: la sua riga in `presence`, o il vecchio campo del profilo se non ne ha ancora una. */
+export async function lastSeenOf(ctx: QueryCtx, p: Doc<"profiles">): Promise<number | null> {
+  const row = await ctx.db
+    .query("presence")
+    .withIndex("by_profileId", (q) => q.eq("profileId", p._id))
+    .unique();
+  return row?.lastSeenAt ?? p.lastSeenAt ?? null;
+}
+
+/** Scrive l'"ultimo accesso" in `presence`, mai nel profilo (vedi lo schema). */
+export async function setLastSeen(ctx: MutationCtx, profileId: Id<"profiles">, lastSeenAt: number) {
+  const row = await ctx.db
+    .query("presence")
+    .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+    .unique();
+  if (row) await ctx.db.patch("presence", row._id, { lastSeenAt });
+  else await ctx.db.insert("presence", { profileId, lastSeenAt });
+}
 
 /** Indirizzo della foto profilo, o null se l'utente non ne ha caricata una. */
 export async function avatarUrl(ctx: QueryCtx, p: Doc<"profiles">): Promise<string | null> {

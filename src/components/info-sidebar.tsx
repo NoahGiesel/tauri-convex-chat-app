@@ -8,7 +8,7 @@ import type { LightboxItem } from "@/components/media-lightbox";
 import { useI18n } from "@/i18n/i18n-provider";
 import type { DrawerLayout } from "@/lib/match-drawer";
 import { lastPage, mediaPage, MEDIA_PER_PAGE } from "@/lib/media-pages";
-import { usePresence } from "@/lib/presence";
+import { useMembersLastSeen, usePresence } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 /** Quanti messaggi con allegati chiedere al server ogni volta: un messaggio può avere più foto. */
@@ -41,6 +41,7 @@ export function InfoSidebar({
   const { t, locale } = useI18n();
   const presence = usePresence();
   const info = useQuery(api.conversations.get, { conversationId });
+  const lastSeen = useMembersLastSeen(conversationId);
   const { results, status, loadMore } = usePaginatedQuery(api.library.media, { conversationId }, { initialNumItems: FETCH_BATCH });
   const items = useMemo(() => results.flatMap((m) => m.attachments.map((a, i) => ({ ...a, key: `${m._id}-${i}`, author: m.authorName, at: m._creationTime }))), [results]);
   const [page, setPage] = useState(0);
@@ -63,8 +64,8 @@ export function InfoSidebar({
   const status_ = !info
     ? null
     : info.kind === "group"
-      ? presence.group(info.members.length, others.flatMap((m) => (m.lastSeenAt !== undefined ? [m.lastSeenAt] : [])))
-      : presence.person(peer?.lastSeenAt);
+      ? presence.group(info.members.length, others.flatMap((m) => lastSeen.get(m._id) ?? []))
+      : presence.person(lastSeen.get(peer?._id ?? ""));
   const date = (ms: number) => new Date(ms).toLocaleDateString(locale, { day: "numeric", month: "short" });
   const waitingForPage = view.shown.length < MEDIA_PER_PAGE && status === "LoadingMore";
 

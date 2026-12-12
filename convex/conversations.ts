@@ -6,8 +6,8 @@ import { areFriends, avatarUrl, ensureDirectConversation, fail, getProfile, requ
 import { geoResultSummary } from "./geoDuels";
 import { wordleResultSummary } from "./wordleDuels";
 
-const MAX_CONVERSATIONS = 100;
-const MAX_GROUP_MEMBERS = 20;
+export const MAX_CONVERSATIONS = 100;
+export const MAX_GROUP_MEMBERS = 20;
 const MAX_UNREAD_COUNT = 100;
 /** "Silenzia finché non la riattivo". */
 export const MUTED_FOREVER = Number.MAX_SAFE_INTEGER;
@@ -36,11 +36,9 @@ export const list = query({
         let title = conversation.name ?? "Gruppo";
         let avatarIndex = 0;
         let peerId = null;
-        let peerLastSeenAt: number | undefined;
         let peerAvatarUrl: string | null = null;
         let peerBio: string | null = null;
         let memberCount = 0;
-        let othersLastSeenAt: number[] = [];
 
         if (conversation.kind === "direct") {
           const pair = await ctx.db
@@ -53,7 +51,6 @@ export const list = query({
             title = peer.name;
             avatarIndex = peer.avatarIndex;
             peerId = peer._id;
-            peerLastSeenAt = peer.lastSeenAt;
             peerAvatarUrl = await avatarUrl(ctx, peer);
             peerBio = peer.bio ?? null;
           }
@@ -63,10 +60,6 @@ export const list = query({
             .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
             .take(MAX_GROUP_MEMBERS);
           memberCount = rows.length;
-          const others = await Promise.all(
-            rows.filter((m) => m.profileId !== me._id).map((m) => ctx.db.get("profiles", m.profileId)),
-          );
-          othersLastSeenAt = others.flatMap((p) => (p?.lastSeenAt !== undefined ? [p.lastSeenAt] : []));
         }
 
         // Messaggi degli altri arrivati dopo l'ultima lettura (conteggio limitato: l'interfaccia mostra "99+").
@@ -107,12 +100,10 @@ export const list = query({
           title,
           avatarIndex,
           peerId,
-          peerLastSeenAt,
           peerAvatarUrl,
           peerBio,
           lastMessageAt: conversation.lastMessageAt,
           memberCount,
-          othersLastSeenAt,
           unreadCount,
           latest,
           /** Silenziata fino a questo istante (il client lo confronta con l'ora attuale); null = notifiche attive. */
@@ -226,7 +217,6 @@ export const get = query({
           avatarIndex: p.avatarIndex,
           avatarUrl: await avatarUrl(ctx, p),
           bio: p.bio ?? null,
-          lastSeenAt: p.lastSeenAt,
         })),
     );
 

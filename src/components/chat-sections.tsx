@@ -7,7 +7,7 @@ import { Avatar } from "@/components/avatar";
 import { isMuted, MuteButton, useMuteLabel } from "@/components/mute-menu";
 import type { ConversationItem } from "@/components/chat-app";
 import { useI18n } from "@/i18n/i18n-provider";
-import { usePresence } from "@/lib/presence";
+import { useConversationsLastSeen, usePresence } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 type ChatId = Id<"conversations">;
@@ -113,6 +113,7 @@ export function ChatSections({
 }) {
   const { t } = useI18n();
   const presence = usePresence();
+  const lastSeen = useConversationsLastSeen();
   const muteLabel = useMuteLabel();
 
   const serverLayout = useQuery(api.sidebar.layout);
@@ -341,7 +342,7 @@ export function ChatSections({
 
               {rows.map((c) => {
                 const selected = selectedIds.has(c._id);
-                const status = c.kind === "group" ? presence.group(c.memberCount, c.othersLastSeenAt) : presence.person(c.peerLastSeenAt);
+                const status = c.kind === "group" ? presence.group(c.memberCount, lastSeen.get(c._id) ?? []) : presence.person(lastSeen.get(c._id)?.[0]);
                 const unread = c.unreadCount > 0;
                 const muted = isMuted(c.mutedUntil);
                 const rowLine = over?.type === "row" && over.id === c._id ? over.pos : null;

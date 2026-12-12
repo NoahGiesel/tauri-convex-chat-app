@@ -62,7 +62,12 @@ export const setLastSeenAt = internalMutation({
   args: { email: v.string(), lastSeenAt: v.number() },
   handler: async (ctx, args) => {
     const profile = await profileByEmail(ctx, args.email);
-    await ctx.db.patch("profiles", profile._id, { lastSeenAt: args.lastSeenAt });
+    const row = await ctx.db
+      .query("presence")
+      .withIndex("by_profileId", (q) => q.eq("profileId", profile._id))
+      .unique();
+    if (row) await ctx.db.patch("presence", row._id, { lastSeenAt: args.lastSeenAt });
+    else await ctx.db.insert("presence", { profileId: profile._id, lastSeenAt: args.lastSeenAt });
   },
 });
 
