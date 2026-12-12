@@ -11,6 +11,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     items: { en: [], it: [] },
   },
   {
+    version: "0.1.46",
+    items: {
+      en: [
+        "New look for YouTube and Spotify previews: frosted-glass cards with rounded corners, a label showing where the content comes from, and the title and Summarize button floating over the video thumbnail (they move below the player while the video plays, so they don't cover its controls)",
+      ],
+      it: [
+        "Nuovo aspetto per le anteprime di YouTube e Spotify: card in vetro smerigliato con angoli arrotondati, un'etichetta che dice da dove viene il contenuto, e titolo e pulsante Riassumi sospesi sulla miniatura del video (passano sotto il player mentre il video gira, così non ne coprono i controlli)",
+      ],
+    },
+  },
+  {
     version: "0.1.45",
     items: {
       en: [
