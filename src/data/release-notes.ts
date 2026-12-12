@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.48",
     items: {
       en: [
         "Text settings: in Settings › Appearance you can switch the app's typeface between Manrope, DM Sans, Ubuntu, Karla, Caveat, Agrave Pro, Varela Round, Crimson Pro and Josefin Slab, choose the text size (from extra small to extra large) and add space between letters, with a preview of how the text looks",
