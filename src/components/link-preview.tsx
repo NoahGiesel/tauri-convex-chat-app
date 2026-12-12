@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Play, Sparkles } from "lucide-react";
+import { Loader2, Music, Play, Sparkles } from "lucide-react";
 import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useI18n } from "@/i18n/i18n-provider";
@@ -124,6 +124,10 @@ function useEmbedWidth() {
   return { width, startDrag, reset };
 }
 
+/** Vetro smerigliato: sfocatura + saturazione dello sfondo, bordo chiaro e riflesso sul bordo alto. */
+const GLASS =
+  "border border-white/20 bg-white/[0.07] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]";
+
 /** Spotify si mostra subito; YouTube parte al clic (miniatura prima), così una chat piena di video non ne carica decine insieme. */
 export function EmbedPlayer({ embed, url, title, onLayout, summary }: { embed: Embed; url: string; title?: string; onLayout?: () => void; summary?: SummaryAction }) {
   const { t } = useI18n();
@@ -149,7 +153,7 @@ export function EmbedPlayer({ embed, url, title, onLayout, summary }: { embed: E
         startDrag(e, short ? 9 / 16 : 1, short ? (available * 16) / 9 : available);
       }}
       onDoubleClick={reset}
-      className="absolute right-0 bottom-0 z-10 flex size-6 cursor-nwse-resize touch-none items-end justify-end p-1 opacity-0 transition-opacity group-hover/embed:opacity-100"
+      className="absolute right-0 bottom-0 z-20 flex size-6 cursor-nwse-resize touch-none items-end justify-end p-1 opacity-0 transition-opacity group-hover/embed:opacity-100"
     >
       <svg viewBox="0 0 10 10" className="size-3.5 text-white drop-shadow" aria-hidden>
         <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" fill="none" />
@@ -157,15 +161,17 @@ export function EmbedPlayer({ embed, url, title, onLayout, summary }: { embed: E
     </span>
   );
 
-  const label = title || (embed.provider === "spotify" ? "Spotify" : "YouTube");
-  /** Piè della card: titolo in basso a sinistra (apre il link nel browser), riassunto in basso a destra. */
-  const footer = (
-    <div className="flex items-center gap-3 px-3 py-2.5">
+  const isSpotify = embed.provider === "spotify";
+  const label = title || (isSpotify ? "Spotify" : "YouTube");
+
+  /** Titolo (apre il link nel browser) e riassunto, in due pillole di vetro. */
+  const titleAndSummary = (
+    <>
       <button
         type="button"
         onClick={() => void openLink(url)}
         title={t("embed.openOutside")}
-        className="min-w-0 flex-1 text-left text-sm leading-snug font-bold text-app-text-strong hover:text-app-accent-text"
+        className="min-w-0 flex-1 text-left text-[13.5px] leading-snug font-medium text-white transition-opacity hover:opacity-80"
       >
         <span className="line-clamp-2">{label}</span>
       </button>
@@ -176,31 +182,57 @@ export function EmbedPlayer({ embed, url, title, onLayout, summary }: { embed: E
           onClick={summary.onClick}
           title={summary.busy ? t("chat.summarizing") : t("chat.summarize")}
           aria-label={summary.busy ? t("chat.summarizing") : t("chat.summarize")}
-          className="flex size-8 shrink-0 items-center justify-center rounded-[calc(4px*var(--radius-scale))] border border-app-ai-border bg-app-ai-bg text-app-ai hover:opacity-80 disabled:opacity-60"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/25 disabled:opacity-60"
         >
           {summary.busy ? <Loader2 className="size-4 animate-spin" strokeWidth={2.2} /> : <Sparkles className="size-4" strokeWidth={2} />}
         </button>
       )}
-    </div>
+    </>
   );
-  const cardClass = "flex max-w-full flex-col overflow-hidden rounded-[calc(4px*var(--radius-scale))] border-2 border-app-border-strong bg-app-field/50 shadow-sm";
 
-  if (embed.provider === "spotify") {
+  /** Etichetta in alto a sinistra: da dove viene il contenuto. */
+  const providerChip = (
+    <span className={`absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide text-white ${GLASS}`}>
+      {isSpotify ? <Music className="size-3" strokeWidth={2.4} /> : <Play className="size-3 fill-current" strokeWidth={0} />}
+      {isSpotify ? "Spotify" : "YouTube"}
+    </span>
+  );
+
+  /** Fondo ambientale: la miniatura molto sfocata fa da colore al vetro (per Spotify, il colore dell'app). */
+  const ambient =
+    embed.provider === "youtube" ? (
+      <img
+        src={embed.thumbnail}
+        alt=""
+        aria-hidden
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover opacity-[0.12] blur-3xl"
+      />
+    ) : (
+      <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(120%_90%_at_0%_0%,color-mix(in_srgb,var(--color-app-accent)_55%,transparent),transparent_60%),radial-gradient(100%_80%_at_100%_100%,color-mix(in_srgb,var(--color-app-accent)_30%,transparent),transparent_60%)]" />
+    );
+
+  const cardClass =
+    "group/embed relative isolate flex max-w-full flex-col overflow-hidden rounded-[calc(22px*var(--radius-scale))] border border-app-border-strong bg-transparent";
+
+  if (isSpotify) {
     return (
       <div ref={host} className="mt-1.5 w-full min-w-0">
         <div className={cardClass} style={{ width: boxWidth }}>
-        <div className="group/embed relative">
-          <iframe
-            src={embed.src}
-            title="Spotify"
-            height={embed.height}
-            loading="lazy"
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen"
-            className="block w-full border-0"
-          />
+          {ambient}
+          <div className="relative p-2.5 pb-0">
+            <iframe
+              src={embed.src}
+              title="Spotify"
+              height={embed.height}
+              loading="lazy"
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen"
+              className="block w-full rounded-2xl border-0 shadow-lg"
+            />
+          </div>
+          <div className={`relative m-2.5 mt-2 flex items-center gap-3 rounded-2xl px-3.5 py-2 ${GLASS}`}>{titleAndSummary}</div>
           {grip}
-        </div>
-        {footer}
         </div>
       </div>
     );
@@ -208,30 +240,47 @@ export function EmbedPlayer({ embed, url, title, onLayout, summary }: { embed: E
 
   return (
     <div ref={host} className="mt-1.5 w-full min-w-0">
-    <div className={cardClass} style={{ width: boxWidth }}>
-      <div className="group/embed relative w-full overflow-hidden bg-black" style={{ aspectRatio: embed.short ? "9 / 16" : "16 / 9" }}>
-        {playing ? (
-          <iframe
-            src={embed.src}
-            title={title ?? "YouTube"}
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="absolute inset-0 size-full border-0"
-          />
-        ) : (
-          <button type="button" onClick={() => setPlaying(true)} aria-label={t("embed.play")} className="group absolute inset-0 size-full">
-            <img src={embed.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" onLoad={onLayout} className="size-full object-cover" />
-            <span className="absolute inset-0 bg-black/20 transition-colors group-hover:bg-black/10" />
-            <span className="absolute top-1/2 left-1/2 flex size-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-red-600 text-white shadow-lg">
-              <Play className="ml-0.5 size-6 fill-current" strokeWidth={0} />
-            </span>
-          </button>
-        )}
+      <div className={cardClass} style={{ width: boxWidth }}>
+        {ambient}
+        <div className="relative w-full overflow-hidden bg-black/40" style={{ aspectRatio: embed.short ? "9 / 16" : "16 / 9" }}>
+          {playing ? (
+            <iframe
+              src={embed.src}
+              title={title ?? "YouTube"}
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="absolute inset-0 size-full border-0"
+            />
+          ) : (
+            <>
+              <button type="button" onClick={() => setPlaying(true)} aria-label={t("embed.play")} className="group absolute inset-0 size-full">
+                <img
+                  src={embed.thumbnail}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onLoad={onLayout}
+                  className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                />
+                <span className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10" />
+                {/* Pulsante play di vetro */}
+                <span
+                  className="absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-[70%] items-center justify-center rounded-full border border-white/50 bg-white/10 text-white backdrop-blur-sm transition duration-300 group-hover:scale-110 group-hover:bg-white/20 group-active:scale-95"
+                >
+                  <Play className="ml-1 size-7 fill-current drop-shadow" strokeWidth={0} />
+                </span>
+              </button>
+              {providerChip}
+              {/* Pannello del titolo, sospeso sulla miniatura */}
+              <div className={`absolute inset-x-2.5 bottom-2.5 z-10 flex items-center gap-3 rounded-2xl px-3.5 py-2 ${GLASS}`}>{titleAndSummary}</div>
+            </>
+          )}
+        </div>
+        {/* Mentre il video gira, il titolo passa sotto il player: non copre i suoi controlli */}
+        {playing && <div className={`relative flex items-center gap-3 border-t border-white/15 bg-black/70 px-3.5 py-2`}>{titleAndSummary}</div>}
         {grip}
       </div>
-      {footer}
-    </div>
     </div>
   );
 }
