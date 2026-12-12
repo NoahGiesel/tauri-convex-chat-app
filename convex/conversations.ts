@@ -104,6 +104,11 @@ export const list = query({
           peerBio,
           lastMessageAt: conversation.lastMessageAt,
           memberCount,
+          /**
+           * Sempre vuoto: solo per le app 0.1.46, che fanno `othersLastSeenAt.filter` e senza il campo vanno in crash.
+           * La presenza vera arriva da `presence.ofConversations`. Da togliere quando nessuno usa più la 0.1.46.
+           */
+          othersLastSeenAt: [] as number[],
           unreadCount,
           latest,
           /** Silenziata fino a questo istante (il client lo confronta con l'ora attuale); null = notifiche attive. */
