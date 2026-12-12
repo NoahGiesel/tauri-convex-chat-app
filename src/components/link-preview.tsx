@@ -68,6 +68,26 @@ export function LinkPreview({ url, onLayout, summary }: { url: string; onLayout?
   );
 }
 
+/**
+ * Quali di questi link (al massimo due, come le anteprime) hanno già la loro card in chat: i video e le canzoni sempre,
+ * gli altri quando l'anteprima Open Graph è pronta. Finché la risposta non arriva li dà per pronti, così il link non
+ * lampeggia prima della card; se l'anteprima manca o fallisce il link resta nel testo.
+ * Legge la stessa query di LinkPreview, quindi non costa richieste in più.
+ */
+export function usePreviewedLinks(urls: readonly string[]): Set<string> {
+  const [first, second] = urls;
+  const a = useQuery(api.previews.get, first && !embedFor(first) ? { url: first } : "skip");
+  const b = useQuery(api.previews.get, second && !embedFor(second) ? { url: second } : "skip");
+  const ready = new Set<string>();
+  for (const [url, preview] of [
+    [first, a],
+    [second, b],
+  ] as const) {
+    if (url && (embedFor(url) || preview === undefined || preview?.ok)) ready.add(url);
+  }
+  return ready;
+}
+
 const WIDTH_KEY = "chat:embed-width";
 const DEFAULT_WIDTH = 552; // 1,2 volte i 460 px di prima
 const MIN_WIDTH = 240;

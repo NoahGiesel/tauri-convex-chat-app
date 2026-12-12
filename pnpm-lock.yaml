@@ -14,12 +14,36 @@ importers:
       '@convex-dev/rate-limiter':
         specifier: ^0.4.3
         version: 0.4.3(@standard-schema/spec@1.1.0)(convex@1.49.0(react@19.3.1))(prettier@3.9.10)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+      '@fontsource-variable/agrave-pro':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/caveat':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/crimson-pro':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/dm-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource-variable/josefin-slab':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/karla':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/manrope':
         specifier: ^5.2.0
         version: 5.3.0
+      '@fontsource/ubuntu':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/varela-round':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@tauri-apps/api':
         specifier: ^2
         version: 2.12.4
@@ -721,11 +745,35 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
+  '@fontsource-variable/agrave-pro@5.3.2':
+    resolution: {integrity: sha512-5ppcyTdYMzoFxD+8OQd09P7IXyry+RjAlSiY4ismrrO4ZFqOhfVQ4TaK4DHNf3aNv8B+ktm2HYaVBqzXoCBu7A==}
+
+  '@fontsource-variable/caveat@5.3.1':
+    resolution: {integrity: sha512-8fgFbsdZ9haWtTiHyBpojgjfTp+fKiy6zJYS7dLCFS9eY5gm+qbmBk/+u4V0OhfXHR3mokwuyOq5NLqG88rVHA==}
+
+  '@fontsource-variable/crimson-pro@5.3.1':
+    resolution: {integrity: sha512-4zhKBJpvsprqHtcjE2/0hgibncnMrOZ7t1zjGGoiDRnFzemRmtvdsLVmb9T5C8xEOtAzLjaKjSYk+TnoP/O+gA==}
+
+  '@fontsource-variable/dm-sans@5.3.1':
+    resolution: {integrity: sha512-0BcrkzE8zG/6tShi1iXIZ2HXRflTtgtKICxRGOOls/+oxrOhDRbDGdmHvRIe4DY6XcDVP6fukIQJGBSmNEygeg==}
+
   '@fontsource-variable/geist@5.3.0':
     resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
 
+  '@fontsource-variable/josefin-slab@5.3.1':
+    resolution: {integrity: sha512-33USO1HIPOWROIgpaeQP3h14X0owmQvV63cPJl8abwHTHXwsr4IshB59TAQnRsHhv7Tir6rvbsqW6GCVxrCLig==}
+
+  '@fontsource-variable/karla@5.3.1':
+    resolution: {integrity: sha512-reS3z+36H38CD5XPT/n/KYe/M0Zp059q/3BQss81GTGsG0jT3ipM4+9DwjOiQyP9vCn4XklbPfHgco1DqHHk7w==}
+
   '@fontsource-variable/manrope@5.3.0':
     resolution: {integrity: sha512-6D5dgokHsWDDMtmXHznKa0hK229NN+1a4BLPmUCLqcO1Pw5EEhWY5RFt0AcXnVRAljFFPfRtLkJePQj6LSsV6g==}
+
+  '@fontsource/ubuntu@5.3.1':
+    resolution: {integrity: sha512-AZ5H+B8rfUn9to13UsIG5olX+PX4f6kEMXqcHdL37n4cQqui8eL5aFvv/DnpLjJkpmZU4vK90yuUuGkUISlANQ==}
+
+  '@fontsource/varela-round@5.3.1':
+    resolution: {integrity: sha512-hjaPScNemIqr8WtI0yjIaHwU685uxT1sAw61E9h/rEGi29O5y4lVdMHHXs2brfx0lTFVZ2m1bO59CUi6fY8emQ==}
 
   '@inquirer/ansi@1.0.2':
     resolution: {integrity: sha512-S8qNSZiYzFd0wAcyG5AXCvUHC5Sr7xpZ9wZ2py9XR88jUz8wooStVx5M6dRzczbBWjic9NP7+rY0Xi7qqK/aMQ==}
@@ -5116,9 +5164,25 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
+  '@fontsource-variable/agrave-pro@5.3.2': {}
+
+  '@fontsource-variable/caveat@5.3.1': {}
+
+  '@fontsource-variable/crimson-pro@5.3.1': {}
+
+  '@fontsource-variable/dm-sans@5.3.1': {}
+
   '@fontsource-variable/geist@5.3.0': {}
 
+  '@fontsource-variable/josefin-slab@5.3.1': {}
+
+  '@fontsource-variable/karla@5.3.1': {}
+
   '@fontsource-variable/manrope@5.3.0': {}
+
+  '@fontsource/ubuntu@5.3.1': {}
+
+  '@fontsource/varela-round@5.3.1': {}
 
   '@inquirer/ansi@1.0.2': {}
 
