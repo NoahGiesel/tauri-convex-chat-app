@@ -1,7 +1,16 @@
 import { useRef, useState } from "react";
-import { Monitor, Moon, Pencil, Sun } from "lucide-react";
+import { ChevronRight, Monitor, Moon, Pencil, Sun } from "lucide-react";
 import { useSidebar, type SidebarSide } from "@/hooks/use-sidebar";
 import { useI18n } from "@/i18n/i18n-provider";
+import {
+  APP_FONTS,
+  FONT_SIZES,
+  LETTER_SPACING_MAX,
+  LETTER_SPACING_MIN,
+  LETTER_SPACING_STEP,
+  setTypography,
+  useTypography,
+} from "@/lib/app-font";
 import { mix } from "@/themes/build-theme";
 import { useTheme, type ThemeMode } from "@/themes/theme-provider";
 import { cn } from "@/lib/utils";
@@ -19,6 +28,7 @@ export function SettingsAppearance() {
   const { t } = useI18n();
   const { theme, themes, definition, preference, mode, setMode, setTheme, setCustomAccent, setRadius, exportTheme, importTheme } = useTheme();
   const { side, setSide } = useSidebar();
+  const typography = useTypography();
   const visibleThemes = mode === "system" ? themes : themes.filter((p) => p.mode === mode);
   const fileInput = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -105,6 +115,103 @@ export function SettingsAppearance() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-[calc(18px*var(--radius-scale))] border border-app-border bg-app-panel px-6 py-5">
+        <div>
+          <div className="text-[15px] font-bold text-app-text-strong">{t("settings.appearance.font")}</div>
+          <div className="mt-0.5 text-[13px] text-app-text-muted">{t("settings.appearance.fontDescription")}</div>
+        </div>
+        <div role="group" aria-label={t("settings.appearance.font")} className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2.5">
+          {APP_FONTS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={typography.font === f.id}
+              onClick={() => setTypography({ font: f.id })}
+              style={{ fontFamily: f.family }}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-[calc(12px*var(--radius-scale))] border-2 bg-app-field px-3.5 py-2.5 text-left",
+                typography.font === f.id ? "border-app-accent" : "border-transparent hover:border-app-border-strong",
+              )}
+            >
+              <span className="text-[26px] leading-none font-semibold text-app-text-strong">Aa</span>
+              <span className="truncate text-[14px] font-medium text-app-text">{f.name}</span>
+            </button>
+          ))}
+        </div>
+        <details className="group rounded-[calc(12px*var(--radius-scale))] bg-app-field">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2.5 text-[13px] font-semibold text-app-text-muted select-none hover:text-app-text [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
+            {t("settings.appearance.fontPreview")}
+          </summary>
+          <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
+            <div className="text-[22px] font-extrabold text-app-text-strong">Lorem ipsum dolor sit amet</div>
+            <p className="text-[15px] leading-relaxed text-app-text">
+              Consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim
+              veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+            </p>
+            <p className="text-[13px] text-app-text-muted">
+              <span className="font-bold">Duis aute irure</span> dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat
+              nulla pariatur. 0123456789 · àèéìòù · ?!&amp;@
+            </p>
+          </div>
+        </details>
+      </section>
+
+      <section className="flex items-center gap-4 rounded-[calc(18px*var(--radius-scale))] border border-app-border bg-app-panel px-6 py-5">
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-bold text-app-text-strong">{t("settings.appearance.fontSize")}</div>
+          <div className="mt-0.5 text-[13px] text-app-text-muted">{t("settings.appearance.fontSizeDescription")}</div>
+        </div>
+        <div role="group" aria-label={t("settings.appearance.fontSize")} className="flex gap-0.5 rounded-[calc(11px*var(--radius-scale))] bg-app-field p-[3px]">
+          {FONT_SIZES.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={typography.size === id}
+              onClick={() => setTypography({ size: id })}
+              className={cn(
+                "h-8 rounded-lg px-3 text-sm font-semibold",
+                typography.size === id ? "bg-app-accent-soft text-app-text-strong" : "text-app-text-muted hover:text-app-text",
+              )}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex items-center gap-4 rounded-[calc(18px*var(--radius-scale))] border border-app-border bg-app-panel px-6 py-5">
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-bold text-app-text-strong">{t("settings.appearance.letterSpacing")}</div>
+          <div className="mt-0.5 text-[13px] text-app-text-muted">{t("settings.appearance.letterSpacingDescription")}</div>
+        </div>
+        <input
+          type="range"
+          aria-label={t("settings.appearance.letterSpacing")}
+          min={LETTER_SPACING_MIN}
+          max={LETTER_SPACING_MAX}
+          step={LETTER_SPACING_STEP}
+          value={typography.letterSpacing}
+          onChange={(e) => setTypography({ letterSpacing: Number(e.target.value) })}
+          className="w-40 accent-app-accent"
+        />
+        <code className="w-[64px] rounded-lg bg-app-field px-2.5 py-1 text-center font-mono text-[13px] text-app-text-soft">
+          {typography.letterSpacing > 0 ? "+" : ""}
+          {typography.letterSpacing}px
+        </code>
+        {typography.letterSpacing !== 0 ? (
+          <button
+            type="button"
+            onClick={() => setTypography({ letterSpacing: 0 })}
+            className="rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-app-accent-text hover:bg-app-field"
+          >
+            {t("settings.appearance.reset")}
+          </button>
+        ) : (
+          <span className="w-[66px]" />
+        )}
       </section>
 
       <section className="flex flex-col gap-3">

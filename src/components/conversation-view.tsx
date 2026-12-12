@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { insertAtTop, useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { OptimisticLocalStore } from "convex/browser";
 import { PingIndicator } from "@/components/ping-indicator";
@@ -24,7 +24,7 @@ import { GeoSetupPopover } from "@/components/geo/setup-popover";
 import { CalcioPicker } from "@/components/team-pins/calcio-picker";
 import { TeamPinRow } from "@/components/team-pins/pin-row";
 import { SystemLine } from "@/components/team-pins/system-line";
-import { EmbedPlayer, LinkPreview } from "@/components/link-preview";
+import { EmbedPlayer, LinkPreview, usePreviewedLinks } from "@/components/link-preview";
 import { embedFor, htmlEmbed } from "@/lib/embeds";
 import { MediaLibrary, type LibraryTab } from "@/components/media-library";
 import { InfoSidebar } from "@/components/info-sidebar";
@@ -46,6 +46,7 @@ import { fetchGifs } from "@/lib/giphy";
 import { compressImage } from "@/lib/image-compress";
 import { dayLabel } from "@/lib/day-label";
 import { splitLinks } from "@/lib/links";
+import { stripPreviewedLinks } from "@/lib/link-strip";
 import { uploadFile } from "@/lib/media-upload";
 import { openLink } from "@/lib/links";
 import { classifyMedia, MEDIA_ACCEPT, normalizeMime } from "../../convex/mediaRules";
@@ -83,6 +84,74 @@ function isOnlyEmbed(body: string): boolean {
   return parts.length === 1 && parts[0].type === "link" && !!embedFor(parts[0].href);
 }
 
+/** Immagini che hanno già fatto il bagliore: una volta sola, anche se la chat si riapre o la riga si rimonta. */
+const bloomed = new Set<string>();
+
+/**
+ * Immagine in chat. Con `bloom`, la prima volta che si carica fa un bagliore leggero (luce, alone e un riflesso
+ * che la attraversa); vedi .image-bloom in index.css.
+ */
+function ChatImage({
+  url,
+  name,
+  bloom,
+  onLoad,
+  onClick,
+  frameClassName,
+  className,
+}: {
+  url: string;
+  name: string;
+  bloom: boolean;
+  onLoad: () => void;
+  onClick: () => void;
+  frameClassName: string;
+  className: string;
+}) {
+  const [shine, setShine] = useState(false);
+  return (
+    <div
+      className={cn(frameClassName, shine && "image-bloom")}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && e.animationName === "image-bloom-glow") setShine(false);
+      }}
+    >
+      <span className="image-bloom-surface relative block overflow-hidden rounded-lg">
+        <img
+          src={url}
+          alt={name}
+          loading="lazy"
+          onLoad={() => {
+            onLoad();
+            if (bloom && !bloomed.has(url)) {
+              bloomed.add(url);
+              setShine(true);
+            }
+          }}
+          onClick={onClick}
+          className={className}
+        />
+      </span>
+    </div>
+  );
+}
+
+/** Il messaggio è un solo link: se ha la card, il testo sparisce (vedi PreviewAwareBody). */
+function isOnlyLink(body: string): boolean {
+  const parts = splitLinks(body).filter((p) => p.type === "link" || p.text.trim() !== "");
+  return parts.length === 1 && parts[0].type === "link";
+}
+
+/**
+ * Testo di un messaggio senza i link in testa e in coda che hanno già la card sotto (stripLinks),
+ * così link e anteprima sono una cosa sola. Se il testo resta vuoto non si mostra niente.
+ */
+function PreviewAwareBody({ body, stripLinks, children }: { body: string; stripLinks: boolean; children: (body: string) => ReactNode }) {
+  const previewed = usePreviewedLinks(stripLinks ? previewLinks(body) : []);
+  const text = stripLinks ? stripPreviewedLinks(body, previewed) : body;
+  return text === "" ? null : <>{children(text)}</>;
+}
+
 /** Il primo link che si riproduce in chat (YouTube o Spotify): il suo riquadro ospita il bottone del riassunto. */
 function firstEmbedLink(body: string): string | undefined {
   return previewLinks(body).find((href) => embedFor(href));
@@ -110,6 +179,9 @@ export function ConversationView({
   const typingRows = useQuery(api.typing.list, { conversationId });
   const pingTyping = useMutation(api.typing.ping);
   const lastPing = useRef(0);
+  // Le immagini arrivate dopo l'apertura della chat fanno il bagliore (vedi ChatImage); quelle già in cronologia no.
+  // 10 s di margine per l'orologio del server, che può essere un po' indietro rispetto a questo computer.
+  const openedAt = useMemo(() => Date.now() - 10_000, [conversationId]);
   const [tick, setTick] = useState(() => Date.now());
   const typingNames = (typingRows ?? []).filter((r) => r.until > tick).map((r) => r.name);
   useEffect(() => {
@@ -979,7 +1051,7 @@ export function ConversationView({
               ? m.attachments.length > 0 && !!m.body
               : m.kind === "text" &&
                 editingId !== m._id &&
-                !(m.kind === "text" && m.style === null && (isOnlyEmbed(m.body) || (htmlEmbed(m.body) && htmlEmbed(m.body)!.rest === "")));
+                !(m.kind === "text" && m.style === null && (isOnlyLink(m.body) || (htmlEmbed(m.body) && htmlEmbed(m.body)!.rest === "")));
           const hoverTime = !row.head && hasText ? time(m._creationTime) : undefined;
           // I messaggi ancora in viaggio (id provvisorio con "-") non si possono citare.
           const canReply = !m._id.includes("-");
@@ -1096,16 +1168,15 @@ export function ConversationView({
                         }
                         return a.type === "image" ? (
                           <MinimizableMedia key={i}>
-                          <div className={cn("w-fit overflow-hidden rounded-xl border-2 border-app-text-dim/45 bg-app-field p-1 shadow-md", single ? "max-w-[min(420px,100%)]" : "max-w-[min(260px,100%)]")}>
-                            <img
-                              src={a.url}
-                              alt={a.name}
-                              loading="lazy"
-                              onLoad={keepBottom}
-                              onClick={() => setLightbox({ url: a.url, type: "image", name: a.name })}
-                              className={cn("block max-w-full cursor-zoom-in rounded-lg", single ? "max-h-80" : "max-h-52")}
-                            />
-                          </div>
+                          <ChatImage
+                            url={a.url}
+                            name={a.name}
+                            bloom={m._creationTime > openedAt}
+                            onLoad={keepBottom}
+                            onClick={() => setLightbox({ url: a.url, type: "image", name: a.name })}
+                            frameClassName={cn("w-fit overflow-hidden rounded-xl border-2 border-app-text-dim/45 bg-app-field p-1 shadow-md", single ? "max-w-[min(420px,100%)]" : "max-w-[min(260px,100%)]")}
+                            className={cn("block max-w-full cursor-zoom-in rounded-lg", single ? "max-h-80" : "max-h-52")}
+                          />
                           </MinimizableMedia>
                         ) : (
                           <div key={i} className={cn("group/video relative w-fit", single ? "max-w-[min(420px,100%)]" : "max-w-[min(260px,100%)]")}>
@@ -1156,16 +1227,23 @@ export function ConversationView({
                     />
                   ) : (
                     m.kind === "text" && m.style === null && (isOnlyEmbed(m.body) || (htmlEmbed(m.body) && htmlEmbed(m.body)!.rest === "")) ? null : (
-                    <MessageBody
-                      style={m.style}
+                    <PreviewAwareBody
                       body={m.kind === "text" && m.style === null ? (htmlEmbed(m.body)?.rest ?? m.body) : m.body}
-                      authorName={m.authorName}
-                      edited={!!m.editedAt}
-                      hoverTime={hoverTime}
-                      onReply={canReply ? () => startReply(m) : undefined}
-                      emojis={m.emojis}
-                      className={row.head && !m.replyTo ? "mt-[3px]" : undefined}
-                    />
+                      stripLinks={m.kind === "text" && m.style === null && !htmlEmbed(m.body)}
+                    >
+                      {(body) => (
+                        <MessageBody
+                          style={m.style}
+                          body={body}
+                          authorName={m.authorName}
+                          edited={!!m.editedAt}
+                          hoverTime={hoverTime}
+                          onReply={canReply ? () => startReply(m) : undefined}
+                          emojis={m.emojis}
+                          className={row.head && !m.replyTo ? "mt-[3px]" : undefined}
+                        />
+                      )}
+                    </PreviewAwareBody>
                     )
                   )
                 )}

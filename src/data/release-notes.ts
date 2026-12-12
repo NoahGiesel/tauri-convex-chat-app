@@ -8,7 +8,18 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
-    items: { en: [], it: [] },
+    items: {
+      en: [
+        "Text settings: in Settings › Appearance you can switch the app's typeface between Manrope, DM Sans, Ubuntu, Karla, Caveat, Agrave Pro, Varela Round, Crimson Pro and Josefin Slab, choose the text size (from extra small to extra large) and add space between letters, with a preview of how the text looks",
+        "Shared links: when a link has a preview card, the link text above it is hidden, so link and preview are one thing instead of two. A link in the middle of a sentence stays",
+        "Images that arrive in a chat you have open now appear with a light glow and shine",
+      ],
+      it: [
+        "Impostazioni del testo: in Impostazioni › Aspetto puoi cambiare il font dell'app tra Manrope, DM Sans, Ubuntu, Karla, Caveat, Agrave Pro, Varela Round, Crimson Pro e Josefin Slab, scegliere la dimensione del testo (da molto piccolo a molto grande) e aggiungere spazio tra le lettere, con un'anteprima di come appare il testo",
+        "Link condivisi: quando un link ha la card di anteprima, il testo del link sopra sparisce, così link e anteprima sono una cosa sola invece di due. Un link in mezzo a una frase resta",
+        "Le immagini che arrivano in una chat aperta ora compaiono con un leggero bagliore",
+      ],
+    },
   },
   {
     version: "0.1.46",

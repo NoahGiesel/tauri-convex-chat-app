@@ -9,10 +9,12 @@ import { UpdaterProvider } from "@/hooks/use-updater";
 import { I18nProvider } from "@/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { CONVEX_SITE_URL, CONVEX_URL } from "@/lib/backend";
+import { installTypography } from "@/lib/app-font";
 import { installAutoHideScrollbars } from "@/lib/auto-hide-scrollbars";
 import { ThemeProvider } from "@/themes/theme-provider";
 
 installAutoHideScrollbars();
+installTypography();
 
 const convex = new ConvexReactClient(CONVEX_URL);
 
