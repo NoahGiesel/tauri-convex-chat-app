@@ -17,7 +17,7 @@ import { InviteModal } from "@/components/invite-modal";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { useI18n } from "@/i18n/i18n-provider";
 import { openChatWindow } from "@/lib/popout";
-import { usePresence, usePresenceHeartbeat } from "@/lib/presence";
+import { useConversationsLastSeen, usePresence, usePresenceHeartbeat } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 
 export type ConversationItem = NonNullable<FunctionReturnType<typeof api.conversations.list>>[number];
@@ -47,6 +47,7 @@ export function ChatApp({
   const { t } = useI18n();
   usePresenceHeartbeat();
   const presence = usePresence();
+  const lastSeen = useConversationsLastSeen();
   const me = useQuery(api.users.me);
   const conversations = useQuery(api.conversations.list);
   useMessageNotifications(conversations);
@@ -239,7 +240,7 @@ export function ChatApp({
             if (!c) return null;
             const focused = id === panes[activeIndex];
             const shown = panes.includes(id);
-            const status = c.kind === "group" ? presence.group(c.memberCount, c.othersLastSeenAt) : presence.person(c.peerLastSeenAt);
+            const status = c.kind === "group" ? presence.group(c.memberCount, lastSeen.get(c._id) ?? []) : presence.person(lastSeen.get(c._id)?.[0]);
             return (
               <div
                 key={id}

@@ -5,7 +5,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { Avatar, GroupAvatar } from "@/components/avatar";
 import { Modal } from "@/components/modal";
 import { useI18n } from "@/i18n/i18n-provider";
-import { usePresence } from "@/lib/presence";
+import { useMembersLastSeen, usePresence } from "@/lib/presence";
 import { outlineButtonClass, sectionLabelClass } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 
@@ -27,15 +27,16 @@ export function GroupInfoModal({
   const { t } = useI18n();
   const presence = usePresence();
   const info = useQuery(api.conversations.get, { conversationId });
+  const lastSeen = useMembersLastSeen(conversationId);
 
   if (info === undefined) return <Modal title="" onClose={onClose}><div className="h-40" /></Modal>;
   if (info === null) return null;
 
   const others = info.members.filter((m) => m._id !== info.myProfileId);
-  const status = presence.group(info.members.length, others.flatMap((m) => (m.lastSeenAt !== undefined ? [m.lastSeenAt] : [])));
+  const status = presence.group(info.members.length, others.flatMap((m) => lastSeen.get(m._id) ?? []));
   // Prima chi è online, poi gli altri; tu in fondo.
   const members = [...info.members].sort((a, b) => {
-    const rank = (m: (typeof info.members)[number]) => (m._id === info.myProfileId ? 2 : presence.person(m.lastSeenAt).online ? 0 : 1);
+    const rank = (m: (typeof info.members)[number]) => (m._id === info.myProfileId ? 2 : presence.person(lastSeen.get(m._id)).online ? 0 : 1);
     return rank(a) - rank(b) || a.name.localeCompare(b.name);
   });
 
@@ -63,7 +64,7 @@ export function GroupInfoModal({
         <div className="flex flex-col gap-0.5">
           {members.map((m) => {
             const me = m._id === info.myProfileId;
-            const s = presence.person(m.lastSeenAt);
+            const s = presence.person(lastSeen.get(m._id));
             return (
               <button
                 key={m._id}

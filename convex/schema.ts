@@ -131,6 +131,7 @@ export default defineSchema({
     email: v.string(),
     /** Indice nella palette avatar del tema (art. `avatars` in presets.json). */
     avatarIndex: v.number(),
+    /** Vecchio "ultimo accesso": ora vive in `presence`. Resta solo come ripiego per chi non ne ha ancora una riga. */
     lastSeenAt: v.optional(v.number()),
     /** Si mostra offline agli altri: il segnale di presenza non si aggiorna. */
     invisible: v.optional(v.boolean()),
@@ -184,6 +185,16 @@ export default defineSchema({
   })
     .index("by_directKey", ["directKey"])
     .index("by_visibility", ["visibility"]),
+
+  /**
+   * "Ultimo accesso" di ogni persona, riscritto dal heartbeat ogni 45 s.
+   * Fuori da `profiles` di proposito: quasi ogni query legge il profilo, e un campo che cambia così spesso
+   * le farebbe ripartire tutte. Lo leggono solo le query che mostrano chi è online.
+   */
+  presence: defineTable({
+    profileId: v.id("profiles"),
+    lastSeenAt: v.number(),
+  }).index("by_profileId", ["profileId"]),
 
   /** Appartenenza a una conversazione, con stato di lettura. */
   members: defineTable({

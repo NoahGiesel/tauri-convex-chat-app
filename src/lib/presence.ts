@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import type { Id } from "../../convex/_generated/dataModel";
 import { api } from "../../convex/_generated/api";
 import { useI18n } from "@/i18n/i18n-provider";
 
@@ -24,6 +25,21 @@ export function usePresenceHeartbeat() {
       window.removeEventListener("focus", ping);
     };
   }, [heartbeat]);
+}
+
+/**
+ * L'"ultimo accesso" degli altri membri di ogni mia chat. Una query a parte dalla lista chat:
+ * il heartbeat di ognuno la fa ripartire, e così non riparte la lista.
+ */
+export function useConversationsLastSeen(): Map<Id<"conversations">, number[]> {
+  const rows = useQuery(api.presence.ofConversations, {});
+  return useMemo(() => new Map((rows ?? []).map((r) => [r.conversationId, r.lastSeen])), [rows]);
+}
+
+/** L'"ultimo accesso" di ogni membro di una chat, per profilo (undefined se non si sa). */
+export function useMembersLastSeen(conversationId: Id<"conversations">): Map<string, number | undefined> {
+  const rows = useQuery(api.presence.ofConversation, { conversationId });
+  return useMemo(() => new Map((rows ?? []).map((r) => [r.profileId as string, r.lastSeenAt ?? undefined])), [rows]);
 }
 
 export interface PresenceStatus {

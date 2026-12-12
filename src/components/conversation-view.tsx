@@ -40,7 +40,7 @@ import { ScheduledBadge, SchedulePopover } from "@/components/scheduled-messages
 import type { MessageKey } from "@/i18n/en";
 import { useI18n } from "@/i18n/i18n-provider";
 import { useDrawerSlot } from "@/hooks/use-drawer-slot";
-import { usePresence } from "@/lib/presence";
+import { useMembersLastSeen, usePresence } from "@/lib/presence";
 import { errorKey } from "@/lib/errors";
 import { fetchGifs } from "@/lib/giphy";
 import { compressImage } from "@/lib/image-compress";
@@ -119,7 +119,7 @@ export function ConversationView({
     return () => clearInterval(id);
   }, [typingRows]);
   const info = useQuery(api.conversations.get, { conversationId });
-  const lastSeenByProfile = new Map<string, number | undefined>((info?.members ?? []).map((mb) => [mb._id as string, mb.lastSeenAt]));
+  const lastSeenByProfile = useMembersLastSeen(conversationId);
   const { results, status, loadMore } = usePaginatedQuery(
     api.messages.list,
     { conversationId },
@@ -875,8 +875,8 @@ export function ConversationView({
           {info && (() => {
             const others = info.members.filter((m) => m._id !== info.myProfileId);
             const s = isGroup
-              ? presence.group(info.members.length, others.flatMap((m) => (m.lastSeenAt !== undefined ? [m.lastSeenAt] : [])))
-              : presence.person(others[0]?.lastSeenAt);
+              ? presence.group(info.members.length, others.flatMap((m) => lastSeenByProfile.get(m._id) ?? []))
+              : presence.person(lastSeenByProfile.get(others[0]?._id ?? ""));
             const bio = isGroup ? null : others[0]?.bio;
             return (
               <>

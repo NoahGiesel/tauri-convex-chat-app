@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { authComponent } from "./auth";
-import { avatarUrl, fail, getProfile, pairKey, requireProfile } from "./model";
+import { avatarUrl, fail, getProfile, lastSeenOf, pairKey, requireProfile, setLastSeen } from "./model";
 
 const AVATAR_COUNT = 3; // avatar nella palette dei temi (presets.json)
 
@@ -35,8 +35,9 @@ export const heartbeat = mutation({
     const me = await getProfile(ctx);
     if (!me || me.invisible) return;
     const now = Date.now();
-    if (me.lastSeenAt !== undefined && now - me.lastSeenAt < 30_000) return;
-    await ctx.db.patch("profiles", me._id, { lastSeenAt: now });
+    const lastSeenAt = await lastSeenOf(ctx, me);
+    if (lastSeenAt !== null && now - lastSeenAt < 30_000) return;
+    await setLastSeen(ctx, me._id, now);
   },
 });
 
@@ -47,11 +48,9 @@ export const setInvisible = mutation({
   args: { invisible: v.boolean() },
   handler: async (ctx, args) => {
     const me = await requireProfile(ctx);
-    await ctx.db.patch("profiles", me._id, {
-      invisible: args.invisible || undefined,
-      // Subito offline per gli altri, senza aspettare che scada la finestra "online".
-      ...(args.invisible ? { lastSeenAt: Date.now() - ONLINE_WINDOW_MS - 1000 } : { lastSeenAt: Date.now() }),
-    });
+    await ctx.db.patch("profiles", me._id, { invisible: args.invisible || undefined });
+    // Subito offline per gli altri, senza aspettare che scada la finestra "online".
+    await setLastSeen(ctx, me._id, args.invisible ? Date.now() - ONLINE_WINDOW_MS - 1000 : Date.now());
   },
 });
 
@@ -87,7 +86,7 @@ export const profile = query({
       bio: p.bio ?? "",
       avatarIndex: p.avatarIndex,
       avatarUrl: await avatarUrl(ctx, p),
-      lastSeenAt: p.lastSeenAt,
+      lastSeenAt: await lastSeenOf(ctx, p),
       joinedAt: p._creationTime,
       isMe: p._id === me._id,
     };
