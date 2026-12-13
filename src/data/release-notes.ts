@@ -11,6 +11,23 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     items: { en: [], it: [] },
   },
   {
+    version: "0.1.49",
+    items: {
+      en: [
+        "Football match pins are more compact: teams and score on the first line, time or match status on the second, so each pin takes much less width",
+        "You can now pin up to 5 teams in a chat (it was 3)",
+        "Hovering a match pin shows a card with the full team names, the score, the match status and the full date and time",
+        "When a pinned team scores, a goal line appears in the chat with the score, the minute and the scorer. A goal that arrives while the chat is open lights up with a colourful glow running around its border for 20 seconds",
+      ],
+      it: [
+        "I pin delle partite di calcio sono più compatti: squadre e punteggio sulla prima riga, orario o stato della partita sulla seconda, così ogni pin occupa molto meno spazio in larghezza",
+        "Ora puoi pinnare fino a 5 squadre in una chat (prima erano 3)",
+        "Passando col mouse su un pin di una partita compare una card con i nomi interi delle squadre, il punteggio, lo stato della partita e la data e l'ora complete",
+        "Quando una squadra pinnata segna, nella chat compare una riga del gol con il punteggio, il minuto e il marcatore. Un gol che arriva a chat aperta si illumina con un alone colorato che gira lungo il bordo per 20 secondi",
+      ],
+    },
+  },
+  {
     version: "0.1.48",
     items: {
       en: [
