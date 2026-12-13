@@ -324,15 +324,29 @@ export default defineSchema({
     /** true se il messaggio contiene link (alimenta l'elenco "Media e link"); assente altrimenti. */
     hasLink: v.optional(v.boolean()),
     /**
-     * Per `kind: "system"`: le parti della riga di sistema ("📌 Stefan ha pinnato Inter"), che ogni client
-     * scrive nella sua lingua. Una riga di sistema non ha autore, non conta come non letta e non sposta la chat.
+     * Per `kind: "system"`: le parti della riga di sistema ("📌 Stefan ha pinnato Inter", "⚽ Gol! Segna Inter"), che ogni
+     * client scrive nella sua lingua. Una riga di sistema non ha autore, non conta come non letta e non sposta la chat.
      */
     system: v.optional(
-      v.object({
-        action: v.union(v.literal("pinned"), v.literal("unpinned")),
-        profileId: v.id("profiles"),
-        teamName: v.string(),
-      }),
+      v.union(
+        v.object({
+          action: v.union(v.literal("pinned"), v.literal("unpinned")),
+          profileId: v.id("profiles"),
+          teamName: v.string(),
+        }),
+        /** Un gol di una squadra pinnata nella chat, con il punteggio dopo il gol. */
+        v.object({
+          action: v.literal("goal"),
+          teamName: v.string(),
+          home: v.string(),
+          away: v.string(),
+          score: v.object({ home: v.number(), away: v.number() }),
+          minute: v.optional(v.string()),
+          /** Chi ha segnato, quando il riassunto ESPN lo dice già; `kind` distingue rigore e autogol. */
+          scorer: v.optional(v.string()),
+          scorerKind: v.optional(v.union(v.literal("goal"), v.literal("penaltyGoal"), v.literal("ownGoal"))),
+        }),
+      ),
     ),
   })
     .index("by_conversation", ["conversationId"])

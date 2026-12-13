@@ -1034,7 +1034,7 @@ export function ConversationView({
           }
 
           const m = row.message;
-          if (m.kind === "system" && m.system) return <SystemLine key={m._id} system={m.system} />;
+          if (m.kind === "system" && m.system) return <SystemLine key={m._id} id={m._id} system={m.system} fresh={m._creationTime > openedAt} />;
           // Il messaggio di chiusura di un Wordle Duel non ha autore: è una riga al centro, non una risposta dell'AI.
           if (m.kind === "game" && m.wordleDuelId && m.authorId === null) {
             const duelId = m.wordleDuelId;

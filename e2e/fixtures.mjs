@@ -168,9 +168,9 @@ const footballTeam = (team) => {
 const abbreviationOf = (team) => footballTeam(team).abbreviation;
 const teamIdOf = (team) => footballTeam(team).id;
 const chip = (team) => `//*[@data-testid="team-pin-chip"][.//span[normalize-space(.)="${abbreviationOf(team)}"]]`;
-/** A chip whose score is out of date carries the warning as its tooltip. */
+/** A chip whose score is out of date shows a warning icon labelled with it. */
 const UNAVAILABLE = textBefore('teamPins.unavailable');
-const chipIn = (team, state) => `${chip(team)}[@data-state="${state}"][not(starts-with(@title, "${UNAVAILABLE}"))]`;
+const chipIn = (team, state) => `${chip(team)}[@data-state="${state}"][not(.//*[starts-with(@aria-label, "${UNAVAILABLE}")])]`;
 const MATCH_DRAWER = '//*[@data-testid="match-drawer"]';
 /** Its details query has answered, with details or with none. */
 const SETTLED_DRAWER = `${MATCH_DRAWER}[@data-details!="loading"]`;
@@ -924,7 +924,7 @@ function drivenUser(name) {
     /** `state` is the chip's: next, live, finished, postponed, none… A chip whose score is out of date does not count. */
     seesChip: (team, state) => waitUntilShown(chipIn(team, state), `${name} did not see the ${team} chip as ${state}`),
     seesUnavailableChip: (team) =>
-      waitUntilShown(`${chip(team)}[starts-with(@title, "${UNAVAILABLE}")]`, `${name} did not see the ${team} chip as unavailable`),
+      waitUntilShown(`${chip(team)}[.//*[starts-with(@aria-label, "${UNAVAILABLE}")]]`, `${name} did not see the ${team} chip as unavailable`),
     seesNoChip: (team) => waitUntilGone(chip(team), `${name} still sees a chip for ${team}`),
     async seesOneChipFor(team, opponent) {
       await waitUntilShown(chip(opponent), `${name} did not see ${opponent} in a chip`);

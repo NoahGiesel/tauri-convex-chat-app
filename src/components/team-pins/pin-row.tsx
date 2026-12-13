@@ -6,6 +6,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Crest } from "@/components/team-pins/crest";
 import { MatchDrawer } from "@/components/team-pins/match-drawer";
+import { HoverCard, MatchHoverContent, NoMatchHoverContent, useHoverCard } from "@/components/team-pins/match-hover-card";
 import { StateLabel, StatusDot, useMatchTimes } from "@/components/team-pins/match-label";
 import type { DrawerSlot } from "@/hooks/use-drawer-slot";
 import { useMatchDrawer } from "@/hooks/use-match-drawer";
@@ -148,10 +149,14 @@ function Chip({
   if (!match) {
     const team = chip.pins[0].team;
     return (
-      <ChipFrame chip={chip}>
-        <Crest logo={team.logo} abbreviation={team.abbreviation} />
-        <span className="font-bold text-app-text-strong">{team.abbreviation}</span>
-        <span className="ml-1 text-app-text-muted">{t("teamPins.noMatch")}</span>
+      <ChipFrame chip={chip} hover={<NoMatchHoverContent team={team} />}>
+        <span className="flex flex-col items-center px-1">
+          <span className="flex h-4 items-center gap-1">
+            <Crest logo={team.logo} abbreviation={team.abbreviation} size={14} />
+            <span className="font-bold text-app-text-strong">{team.abbreviation}</span>
+          </span>
+          <span className="h-3 text-[10px] leading-3 text-app-text-muted">{t("teamPins.noMatch")}</span>
+        </span>
       </ChipFrame>
     );
   }
@@ -163,24 +168,27 @@ function Chip({
   const winner = state.kind === "finished" ? state.winner : null;
 
   return (
-    <ChipFrame chip={chip} title={unavailable} stateKind={state.kind} open={open}>
+    <ChipFrame chip={chip} stateKind={state.kind} open={open} hover={<MatchHoverContent match={match} state={state} stale={stale} unavailable={unavailable} />}>
       <button
         ref={buttonRef}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={onOpen}
-        className={cn("flex items-center gap-1.5 rounded-full text-left", stale && "opacity-50")}
+        className={cn("flex flex-col items-center rounded-md px-1", stale && "opacity-50")}
       >
-        <StatusDot state={state} stale={stale} />
-        <Crest logo={match.home.logo} abbreviation={match.home.abbreviation} />
-        <span className={cn("text-app-text-strong", winner === "away" ? "font-medium" : "font-bold")}>{match.home.abbreviation}</span>
-        <span className={cn("tabular-nums", "score" in state ? "font-black text-app-text-strong" : "text-app-text-muted")}>
-          {"score" in state ? `${state.score.home}–${state.score.away}` : "–"}
+        {/* Prima riga le squadre e il punteggio, seconda riga l'orario o lo stato: il chip resta stretto. */}
+        <span className="flex h-4 items-center gap-1">
+          <Crest logo={match.home.logo} abbreviation={match.home.abbreviation} size={14} />
+          <span className={cn("text-app-text-strong", winner === "away" ? "font-medium" : "font-bold")}>{match.home.abbreviation}</span>
+          <span className={cn("tabular-nums", "score" in state ? "font-black text-app-text-strong" : "text-app-text-muted")}>
+            {"score" in state ? `${state.score.home}–${state.score.away}` : "–"}
+          </span>
+          <span className={cn("text-app-text-strong", winner === "home" ? "font-medium" : "font-bold")}>{match.away.abbreviation}</span>
+          <Crest logo={match.away.logo} abbreviation={match.away.abbreviation} size={14} />
         </span>
-        <span className={cn("text-app-text-strong", winner === "home" ? "font-medium" : "font-bold")}>{match.away.abbreviation}</span>
-        <Crest logo={match.away.logo} abbreviation={match.away.abbreviation} />
-        <span className="ml-1 text-app-text-muted">
+        <span className="flex h-3 items-center gap-1 text-[10px] leading-3 whitespace-nowrap text-app-text-muted">
+          <StatusDot state={state} stale={stale} />
           <StateLabel state={state} when={when} time={time} />
         </span>
       </button>
@@ -191,30 +199,33 @@ function Chip({
 
 function ChipFrame({
   chip,
-  title,
   stateKind,
   open = false,
+  hover,
   children,
 }: {
   chip: TeamChip;
-  title?: string;
   stateKind?: ChipState["kind"];
   open?: boolean;
+  /** Le informazioni estese, nella card che compare passandoci sopra col mouse. Col drawer aperto non serve. */
+  hover: ReactNode;
   children: React.ReactNode;
 }) {
+  const card = useHoverCard(open);
   return (
     <div
       role="listitem"
       data-testid="team-pin-chip"
       data-state={stateKind ?? "none"}
-      title={title}
+      {...card.handlers}
       className={cn(
-        "flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-1 pl-2 text-xs",
+        "flex h-9 shrink-0 items-center gap-1 rounded-lg border pr-1 pl-1 text-[11px] leading-4",
         open ? "border-app-accent bg-app-accent-soft" : "border-app-border bg-app-field/50 hover:bg-app-field",
       )}
     >
       {children}
       <RemoveButton pins={chip.pins} />
+      <HoverCard at={card.at}>{hover}</HoverCard>
     </div>
   );
 }

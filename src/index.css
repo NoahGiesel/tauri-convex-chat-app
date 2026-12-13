@@ -256,6 +256,87 @@
   }
 }
 
+/*
+ * Aura della riga del gol appena arrivata (GoalLine in team-pins/system-line.tsx): una scia nei colori sfumati dell'AI
+ * percorre tutto il bordo, giro dopo giro, per 20 secondi, con un alone morbido; poi si spegne.
+ */
+@property --goal-aura-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+.goal-aura {
+  --goal-aura-trail: conic-gradient(
+    from var(--goal-aura-angle),
+    transparent 0deg,
+    transparent 150deg,
+    #6366f1 210deg,
+    #a855f7 260deg,
+    #ec4899 305deg,
+    #f59e0b 345deg,
+    transparent 360deg
+  );
+  position: relative;
+  isolation: isolate;
+  /* Il fondo diventa pieno, così l'alone dietro non tinge l'interno. */
+  background: linear-gradient(var(--app-accent-soft), var(--app-accent-soft)), var(--app-bg);
+  animation:
+    goal-aura-spin 2.5s linear 8,
+    goal-aura-life 20s linear forwards;
+}
+.goal-aura::before,
+.goal-aura::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--goal-aura-trail);
+  opacity: var(--goal-aura-opacity, 0);
+}
+/* La scia sul bordo: il gradiente ritagliato a un anello di 1.5px. */
+.goal-aura::before {
+  padding: 1.5px;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+/* L'alone: lo stesso gradiente sfocato, dietro la riga. */
+.goal-aura::after {
+  z-index: -1;
+  filter: blur(9px);
+  opacity: calc(var(--goal-aura-opacity, 0) * 0.6);
+}
+@property --goal-aura-opacity {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@keyframes goal-aura-spin {
+  to {
+    --goal-aura-angle: 360deg;
+  }
+}
+@keyframes goal-aura-life {
+  0% {
+    --goal-aura-opacity: 0;
+  }
+  4%,
+  88% {
+    --goal-aura-opacity: 1;
+  }
+  100% {
+    --goal-aura-opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-aura {
+    animation: none;
+  }
+}
+
 /* Riga del Wordle Duel che trema quando un tentativo è respinto. */
 @keyframes wordle-shake {
   0%,

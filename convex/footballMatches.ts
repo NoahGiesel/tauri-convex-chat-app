@@ -19,7 +19,7 @@ import { teamRow } from "./footballTeams";
 import { MAX_TEAM_PINS } from "./teamPins";
 import schema from "./schema";
 
-/** Più pin di quanti l'app ne avrà mai: ogni chat ne ha al massimo 3. */
+/** Più pin di quanti l'app ne avrà mai: ogni chat ne ha al massimo 5. */
 const MAX_PINS_SCANNED = 5000;
 /** Più partite di quante se ne seguano mai in un giro. */
 const MAX_POLLED = 300;
@@ -60,12 +60,20 @@ const isClosed = (m: { state: string; statusName: string }) => m.state === "post
  * (due richieste sovrapposte) si scarta. Quando la partita si chiude diventa l'ultima partita delle sue squadre
  * pinnate e parte la ricerca della prossima, da qualunque richiesta arrivi la notizia.
  */
-export async function recordMatch(ctx: MutationCtx, match: ProviderMatch, fetchedAt: number): Promise<Id<"footballMatches">> {
+export async function recordMatch(
+  ctx: MutationCtx,
+  match: ProviderMatch,
+  fetchedAt: number,
+  details?: ProviderDetails,
+): Promise<Id<"footballMatches">> {
   const existing = await matchByEvent(ctx, match.eventId);
   if (existing && existing.fetchedAt > fetchedAt) return existing._id;
   const row = { score: undefined, shootout: undefined, clock: undefined, ...match, fetchedAt };
   const id = existing ? existing._id : await ctx.db.insert("footballMatches", row);
-  if (existing) await ctx.db.replace("footballMatches", id, row);
+  if (existing) {
+    await ctx.db.replace("footballMatches", id, row);
+    await announceGoals(ctx, existing, match, details);
+  }
   if (isClosed(match) && !(existing && isClosed(existing))) {
     for (const team of await pinnedSides(ctx, match)) {
       await ctx.db.patch("footballTeams", team._id, { lastMatchId: id });
@@ -79,6 +87,42 @@ export async function recordMatch(ctx: MutationCtx, match: ProviderMatch, fetche
     }
   }
   return id;
+}
+
+const GOAL_KINDS = new Set(["goal", "penaltyGoal", "ownGoal"]);
+
+/**
+ * Una riga "⚽ Gol!" in ogni chat che ha pinnato la squadra che ha appena segnato. Il gol è il punteggio che sale tra
+ * la lettura salvata e quella nuova, mentre si gioca (o all'ultima lettura, se l'ultimo gol arriva al fischio finale).
+ * Una partita mai vista in corso (pin messo a partita finita, letture saltate) non racconta i gol vecchi.
+ * Un gol annullato al VAR fa scendere il punteggio: non scrive niente, e il gol vero dopo riscrive.
+ */
+async function announceGoals(ctx: MutationCtx, before: Doc<"footballMatches">, match: ProviderMatch, details?: ProviderDetails) {
+  if (!match.score || before.state === "post") return;
+  if (match.state !== "in" && !(match.state === "post" && before.state === "in")) return;
+  const was = before.score ?? { home: 0, away: 0 };
+  for (const side of ["home", "away"] as const) {
+    if (match.score[side] <= was[side]) continue;
+    const pins = await ctx.db
+      .query("teamPins")
+      .withIndex("by_teamId", (q) => q.eq("teamId", match[side].teamId))
+      .take(MAX_PINS_SCANNED);
+    if (pins.length === 0) continue;
+    // Il marcatore si dice solo se il riassunto conta gli stessi gol del tabellone: se è indietro sarebbe quello di prima.
+    const goals = (details?.events ?? []).filter((e) => GOAL_KINDS.has(e.kind) && e.side === side);
+    const last = goals.length === match.score[side] ? goals.at(-1) : undefined;
+    const system = {
+      action: "goal" as const,
+      teamName: match[side].shortName || match[side].name,
+      home: match.home.abbreviation,
+      away: match.away.abbreviation,
+      score: { home: match.score.home, away: match.score.away },
+      minute: last?.minute ?? match.clock,
+      scorer: last?.player,
+      scorerKind: last?.player ? (last.kind as "goal" | "penaltyGoal" | "ownGoal") : undefined,
+    };
+    for (const pin of pins) await ctx.db.insert("messages", { conversationId: pin.conversationId, kind: "system", body: "", system });
+  }
 }
 
 async function matchByEvent(ctx: QueryCtx, eventId: string): Promise<Doc<"footballMatches"> | null> {
@@ -346,7 +390,9 @@ export const applyPoll = internalMutation({
     fetchedAt: v.number(),
   },
   handler: async (ctx, args) => {
-    for (const match of args.matches) await recordMatch(ctx, match, args.fetchedAt);
+    // Il riassunto della stessa lettura dà il marcatore alla riga del gol.
+    const detailsByEvent = new Map(args.details.map((d) => [d.eventId, d.details]));
+    for (const match of args.matches) await recordMatch(ctx, match, args.fetchedAt, detailsByEvent.get(match.eventId));
     for (const { eventId, details } of args.details) {
       const match = await matchByEvent(ctx, eventId);
       if (!match) continue;

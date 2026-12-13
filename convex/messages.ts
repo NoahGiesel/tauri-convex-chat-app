@@ -215,9 +215,11 @@ export const list = query({
         replyTo,
         coroId: message.coroId ?? null,
         /** Per le righe di sistema: chi, cosa e quale squadra; il client le scrive nella sua lingua. */
-        system: message.system
-          ? { action: message.system.action, name: await nameOf(message.system.profileId), teamName: message.system.teamName }
-          : null,
+        system: !message.system
+          ? null
+          : message.system.action === "goal"
+            ? message.system
+            : { action: message.system.action, name: await nameOf(message.system.profileId), teamName: message.system.teamName },
         summarized,
         summaryBlocked: message.summaryBlocked ?? null,
         summaryOf: message.summaryOf ?? null,

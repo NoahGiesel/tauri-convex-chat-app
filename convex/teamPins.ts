@@ -6,7 +6,7 @@ import { teamRow } from "./footballTeams";
 import { fail, getProfile, requireMember, requireProfile } from "./model";
 
 /** Squadre pinnate al massimo in una chat (docs/TEAM-PINS-SPEC.md, Rules). */
-export const MAX_TEAM_PINS = 3;
+export const MAX_TEAM_PINS = 5;
 
 /** La riga di sistema che racconta un pin aggiunto o tolto. Non sposta la chat e non conta come non letta. */
 async function insertSystemLine(ctx: MutationCtx, conversationId: Id<"conversations">, system: NonNullable<Doc<"messages">["system"]>) {

@@ -229,11 +229,11 @@ describe("rifiuti", () => {
     await expect(f.alice.mutation(api.teamPins.add, { conversationId: f.group, teamId: INTER })).rejects.toSatisfy(refused("team_pins_direct_only"));
   });
 
-  it("non più di 3 squadre per chat", async () => {
+  it("non più di 5 squadre per chat", async () => {
     const f = await twoFriends();
-    for (const teamId of [INTER, MILAN, JUVENTUS]) await f.alice.mutation(api.teamPins.add, { conversationId: f.direct, teamId });
+    for (const teamId of [INTER, MILAN, JUVENTUS, VENEZIA, TURKEY]) await f.alice.mutation(api.teamPins.add, { conversationId: f.direct, teamId });
     await expect(f.bob.mutation(api.teamPins.add, { conversationId: f.direct, teamId: NAPOLI })).rejects.toSatisfy(refused("too_many_team_pins"));
-    expect(await f.alice.query(api.teamPins.list, { conversationId: f.direct })).toHaveLength(3);
+    expect(await f.alice.query(api.teamPins.list, { conversationId: f.direct })).toHaveLength(5);
   });
 
   it("non la stessa squadra due volte", async () => {

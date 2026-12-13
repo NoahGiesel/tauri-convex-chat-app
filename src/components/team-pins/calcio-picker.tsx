@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Il picker di `/calcio`, sopra il campo del messaggio (dove compaiono i suggerimenti dei comandi).
- * Il testo si può ancora cambiare; i rifiuti (squadra già pinnata, 3 squadre) compaiono qui dentro.
+ * Il testo si può ancora cambiare; i rifiuti (squadra già pinnata, 5 squadre) compaiono qui dentro.
  */
 export function CalcioPicker({
   conversationId,

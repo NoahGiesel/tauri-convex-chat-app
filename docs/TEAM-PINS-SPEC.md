@@ -28,7 +28,7 @@ Read `convex/_generated/ai/guidelines.md` before writing Convex code.
 
 **In scope:**
 - Football, in direct chats only.
-- Up to 3 Team pins per chat. A pin belongs to the chat: either person can add or remove it, and both see it.
+- Up to 5 Team pins per chat. A pin belongs to the chat: either person can add or remove it, and both see it.
 - Clubs of Serie A, Premier League, LaLiga, Bundesliga, Ligue 1, the Champions League, Europa League and Conference League, plus every national team.
 - A pinned team's matches in **any** competition ESPN carries (Coppa Italia, FA Cup, qualifiers, friendlies).
 
@@ -41,11 +41,12 @@ Read `convex/_generated/ai/guidelines.md` before writing Convex code.
 ## Rules
 
 - **`/calcio <team name>`** opens a picker of matching teams above the message box. Choosing one adds the Team pin. The command is in `DIRECT_ONLY`, so it is not offered in a group chat.
-- **At most 3 Team pins** per chat. A 4th is refused inside the picker.
+- **At most 5 Team pins** per chat. A 6th is refused inside the picker.
 - **No duplicate team** in a chat. Pinning one again is refused inside the picker.
 - **Either person removes a pin** with the X on its chip.
 - **A System line** reports each add and remove, e.g. "📌 Stefan pinned Inter". It is silent: it does not count as unread, sends no notification and does not move the chat in the list.
-- **Derby:** when two pinned teams play each other, one chip shows that match, and both pins still count towards the 3. Before and after the match, each team's chip shows its own match.
+- **Derby:** when two pinned teams play each other, one chip shows that match, and both pins still count towards the 5. Before and after the match, each team's chip shows its own match.
+- **Goal lines:** when a pinned team scores, every chat that pins it gets a System line: "⚽ Goal! Inter score", then the score, the minute and the scorer (with pen. or o.g.). The scorer is shown only when ESPN's summary already counts that goal. Like the other System lines it is silent. A goal is the score going up between two reads of a match seen live (or on the last read at full time), so a pin added after the match does not replay old goals. A goal ruled out by VAR writes nothing, and the next goal writes a new line even at the same score.
 - **Live delay:** up to about 1-2 minutes. The backend polls only while a pinned team's match is live or within 60 minutes of kick-off.
 
 The server enforces every rule. The picker shows the refusals, but it is not what stops them.
@@ -157,8 +158,9 @@ Each implementation ticket adds its own strings in all five languages in `src/i1
 | `/calcio`: Pin a football team | `/calcio`: Pinna una squadra di calcio |
 | 📌 {name} pinned {team} | 📌 {name} ha pinnato {team} |
 | 📌 {name} unpinned {team} | 📌 {name} ha tolto il pin a {team} |
+| ⚽ Goal! {team} score | ⚽ Gol! Segna {team} |
 | {team} is already pinned | {team} è già pinnata in questa chat |
-| This chat already has 3 Team pins. Remove one first. | Questa chat ha già 3 squadre pinnate. Rimuovine una prima. |
+| This chat already has 5 Team pins. Remove one first. | Questa chat ha già 5 squadre pinnate. Rimuovine una prima. |
 | National team | Nazionale |
 | Unpin {team} | Togli il pin a {team} |
 | No match scheduled | Nessuna partita in programma |
@@ -228,7 +230,7 @@ carol, dave and erin are seeded friends of alice with no UI.
 Scenarios:
 1. `/calcio inter` shows Internazionale in the picker. Choosing it adds the chip and the System line, for both alice and bob.
 2. `/calcio italia` finds Italy (an alias, and a national team).
-3. Refusals inside the picker: an already-pinned team, and a 4th pin.
+3. Refusals inside the picker: an already-pinned team, and a 6th pin.
 4. bob removes a pin with the X. It disappears for alice too, and the "unpinned" System line shows.
 5. Each seeded chip state renders: next match, live, FT, postponed, unavailable, and no match scheduled.
 6. Clicking the live chip opens the drawer with events, lineups and stats. A pre-match chip's drawer shows only the header.
