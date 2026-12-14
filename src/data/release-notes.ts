@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.50",
     items: {
       en: [
         "Goal alerts for pinned football teams now show as a temporary toast above the chat instead of adding a line to the chat, and they also arrive when the opposing team scores",
