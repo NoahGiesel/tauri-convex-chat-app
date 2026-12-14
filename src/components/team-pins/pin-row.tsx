@@ -5,6 +5,7 @@ import { AlertTriangle, X } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Crest } from "@/components/team-pins/crest";
+import { GoalToast, type GoalAlert } from "@/components/team-pins/goal-toast";
 import { MatchDrawer } from "@/components/team-pins/match-drawer";
 import { HoverCard, MatchHoverContent, NoMatchHoverContent, useHoverCard } from "@/components/team-pins/match-hover-card";
 import { StateLabel, StatusDot, useMatchTimes } from "@/components/team-pins/match-label";
@@ -19,6 +20,8 @@ import { cn } from "@/lib/utils";
 
 /** Ogni quanto il chip ricontrolla l'ora: decide quale partita mostrare e se il dato è vecchio. */
 const CLOCK_TICK_MS = 15_000;
+/** Per quanto resta il toast di un gol prima di sparire da solo. */
+const GOAL_TOAST_MS = 5_000;
 
 function useNow(everyMs: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -48,6 +51,7 @@ export function TeamPinRow({
 }) {
   const { t } = useI18n();
   const pins = useQuery(api.teamPins.list, { conversationId });
+  const goalAlerts = useQuery(api.teamPins.goalAlerts, { conversationId });
   const now = useNow(CLOCK_TICK_MS);
   const chips = useMemo(() => teamChips(pins ?? [], now), [pins, now]);
   const pinnedTeamIds = useMemo(() => chips.flatMap(teamIdsOf), [chips]);
@@ -56,6 +60,9 @@ export function TeamPinRow({
   const chipButtons = useRef(new Map<string, HTMLButtonElement>());
   /** La partita vecchia aperta dal tab Partite: vive nel drawer, e si perde quando cambia o si chiude il chip. */
   const [opened, setOpened] = useState<OpenedMatch | null>(null);
+  /** I gol nuovi da mostrare come toast, uno alla volta; non sono messaggi e spartiscono da soli. */
+  const [goalToasts, setGoalToasts] = useState<GoalAlert[]>([]);
+  const seenGoalAlerts = useRef<Set<string> | null>(null);
   const open = drawerState.chip;
   const openKey = open?.key ?? null;
 
@@ -63,6 +70,23 @@ export function TeamPinRow({
   useEffect(() => {
     setOpened(null);
   }, [openKey]);
+
+  // Al primo caricamento gli avvisi già presenti si segnano come visti: niente raffica di toast aprendo la chat.
+  useEffect(() => {
+    if (!goalAlerts) return;
+    const seen = seenGoalAlerts.current;
+    const fresh = seen ? goalAlerts.filter((goal) => !seen.has(goal.id)) : [];
+    seenGoalAlerts.current = new Set(goalAlerts.map((goal) => goal.id));
+    if (fresh.length > 0) setGoalToasts((current) => [...current, ...fresh]);
+  }, [goalAlerts]);
+
+  const currentGoal = goalToasts[0];
+  useEffect(() => {
+    if (!currentGoal) return;
+    const timer = window.setTimeout(() => setGoalToasts((current) => current.slice(1)), GOAL_TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [currentGoal]);
+
   if (!pins || pins.length === 0) return null;
 
   const openChip = (chip: TeamChip) => {
@@ -126,6 +150,7 @@ export function TeamPinRow({
           />,
           drawer.slot,
         )}
+      {currentGoal && <GoalToast key={currentGoal.id} goal={currentGoal} />}
     </>
   );
 }
