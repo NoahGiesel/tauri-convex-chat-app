@@ -226,10 +226,13 @@ describe("aggiornamenti in diretta", () => {
   });
 });
 
-/** Le righe "⚽ Gol!" scritte nelle chat, con la chat in cui stanno. */
-const goalLines = (t: T) =>
+/** Gli avvisi di gol per il toast, con la chat in cui stanno. */
+const goalAlerts = (t: T) =>
   t.run(async (ctx) =>
-    (await ctx.db.query("messages").collect()).filter((m) => m.kind === "system" && m.system?.action === "goal").map((m) => ({ conversationId: m.conversationId, system: m.system })),
+    (await ctx.db.query("footballGoalAlerts").collect()).map(({ _id, _creationTime, conversationId, ...goal }) => ({
+      conversationId,
+      goal,
+    })),
   );
 /** Como-Inter dal tabellone registrato (Inter in casa, 2-0 all'intervallo), con stato e punteggio cambiati. */
 const comoInter = (state: string, name: string, home: number, away: number, clock?: string) =>
@@ -245,8 +248,8 @@ const poll = (t: T, matches: ReturnType<typeof comoInter>[], details: { eventId:
 const goal = (side: "home" | "away", player: string, minute: string, kind = "goal") => ({ kind, side, player, minute });
 const summary = (events: ReturnType<typeof goal>[]) => ({ eventId: COMO_INTER, details: { events, lineups: [], stats: [] } });
 
-describe("righe dei gol", () => {
-  it("un gol della squadra pinnata scrive una riga in ogni chat che la pinna, con il marcatore", async () => {
+describe("avvisi dei gol", () => {
+  it("un gol della squadra pinnata crea un avviso in ogni chat che la pinna, con il marcatore", async () => {
     const t = await setup([[INTER], [INTER, JUVENTUS], [JUVENTUS]]);
     vi.setSystemTime(AT_HALFTIME + 30_000);
     await poll(
@@ -255,10 +258,10 @@ describe("righe dei gol", () => {
       [summary([goal("home", "Lautaro", "12'"), goal("home", "Thuram", "30'"), goal("home", "Çalhanoğlu", "51'", "penaltyGoal")])],
     );
 
-    const lines = await goalLines(t);
-    expect(lines).toHaveLength(2);
-    expect(lines[0].system).toEqual({
-      action: "goal",
+    const alerts = await goalAlerts(t);
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0].goal).toEqual({
+      side: "home",
       teamName: "Inter Milan",
       home: "INT",
       away: "COMO",
@@ -267,55 +270,68 @@ describe("righe dei gol", () => {
       scorer: "Çalhanoğlu",
       scorerKind: "penaltyGoal",
     });
-    expect(new Set(lines.map((l) => l.conversationId)).size).toBe(2);
+    expect(new Set(alerts.map((a) => a.conversationId)).size).toBe(2);
   });
 
-  it("senza un riassunto che conti lo stesso gol, la riga ha il minuto del tabellone e nessun marcatore", async () => {
+  it("senza un riassunto che conti lo stesso gol, l'avviso ha il minuto del tabellone e nessun marcatore", async () => {
     const t = await setup([[INTER]]);
     vi.setSystemTime(AT_HALFTIME + 30_000);
     await poll(t, [comoInter("in", "STATUS_IN_PROGRESS", 3, 0, "52'")], [summary([goal("home", "Lautaro", "12'"), goal("home", "Thuram", "30'")])]);
 
-    const [line] = await goalLines(t);
-    expect(line.system).toMatchObject({ minute: "52'", score: { home: 3, away: 0 } });
-    expect(line.system).not.toHaveProperty("scorer");
+    const [alert] = await goalAlerts(t);
+    expect(alert.goal).toMatchObject({ minute: "52'", score: { home: 3, away: 0 } });
+    expect(alert.goal).not.toHaveProperty("scorer");
   });
 
-  it("il gol dell'avversaria non pinnata non scrive niente", async () => {
+  it("anche il gol dell'avversaria arriva alla chat che pinna la squadra in campo", async () => {
     const t = await setup([[INTER]]);
     vi.setSystemTime(AT_HALFTIME + 30_000);
     await poll(t, [comoInter("in", "STATUS_IN_PROGRESS", 2, 1, "60'")]);
-    expect(await goalLines(t)).toEqual([]);
+
+    const [alert] = await goalAlerts(t);
+    expect(alert.goal).toMatchObject({
+      side: "away",
+      teamName: "Como",
+      home: "INT",
+      away: "COMO",
+      score: { home: 2, away: 1 },
+      minute: "60'",
+    });
   });
 
-  it("un gol annullato al VAR non scrive niente; il gol dopo, anche allo stesso punteggio, sì", async () => {
+  it("un gol annullato al VAR non crea niente; il gol dopo, anche allo stesso punteggio, sì", async () => {
     const t = await setup([[INTER]]);
     vi.setSystemTime(AT_HALFTIME + 30_000);
     await poll(t, [comoInter("in", "STATUS_IN_PROGRESS", 3, 0, "55'")]);
-    expect(await goalLines(t)).toHaveLength(1);
+    expect(await goalAlerts(t)).toHaveLength(1);
     vi.setSystemTime(AT_HALFTIME + 60_000);
     await poll(t, [comoInter("in", "STATUS_IN_PROGRESS", 2, 0, "57'")]);
-    expect(await goalLines(t)).toHaveLength(1);
+    expect(await goalAlerts(t)).toHaveLength(1);
     vi.setSystemTime(AT_HALFTIME + 90_000);
     await poll(t, [comoInter("in", "STATUS_IN_PROGRESS", 3, 0, "80'")]);
-    expect(await goalLines(t)).toHaveLength(2);
+    expect(await goalAlerts(t)).toHaveLength(2);
   });
 
   it("il gol al fischio finale si racconta; una partita già finita no", async () => {
     const t = await setup([[INTER]]);
     vi.setSystemTime(AT_HALFTIME + 30_000);
     await poll(t, [comoInter("post", "STATUS_FULL_TIME", 3, 0)]);
-    expect(await goalLines(t)).toHaveLength(1);
+    expect(await goalAlerts(t)).toHaveLength(1);
     vi.setSystemTime(AT_HALFTIME + 60_000);
     await poll(t, [comoInter("post", "STATUS_FULL_TIME", 4, 0)]);
-    expect(await goalLines(t)).toHaveLength(1);
+    expect(await goalAlerts(t)).toHaveLength(1);
   });
 
-  it("le righe dei gol non contano come non lette e non spostano la chat", async () => {
+  it("gli avvisi dei gol non scrivono messaggi, non contano come non letti e non spostano la chat", async () => {
     const t = await setup([[INTER]]);
     vi.setSystemTime(AT_HALFTIME + 30_000);
     await poll(t, [comoInter("in", "STATUS_IN_PROGRESS", 3, 0, "52'")]);
-    const [conversation] = await t.run((ctx) => ctx.db.query("conversations").collect());
-    expect(conversation.lastMessageAt).toBe(0);
+    const snapshot = await t.run(async (ctx) => ({
+      messages: await ctx.db.query("messages").collect(),
+      conversation: (await ctx.db.query("conversations").collect())[0],
+    }));
+    expect(snapshot.messages).toEqual([]);
+    expect(snapshot.conversation.lastMessageAt).toBe(0);
   });
 });
 

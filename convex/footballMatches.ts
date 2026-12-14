@@ -90,38 +90,59 @@ export async function recordMatch(
 }
 
 const GOAL_KINDS = new Set(["goal", "penaltyGoal", "ownGoal"]);
+/** Quanti avvisi di gol tenere per chat: bastano i più recenti al toast, i vecchi si potano. */
+const MAX_GOAL_ALERTS = 10;
 
 /**
- * Una riga "⚽ Gol!" in ogni chat che ha pinnato la squadra che ha appena segnato. Il gol è il punteggio che sale tra
- * la lettura salvata e quella nuova, mentre si gioca (o all'ultima lettura, se l'ultimo gol arriva al fischio finale).
+ * Un avviso di gol per ogni chat che pinna una delle due squadre in campo (anche l'avversaria di quella pinnata):
+ * è solo per il toast temporaneo del client, non scrive messaggi. Il gol è il punteggio che sale tra la lettura
+ * salvata e quella nuova, mentre si gioca (o all'ultima lettura, se l'ultimo gol arriva al fischio finale).
  * Una partita mai vista in corso (pin messo a partita finita, letture saltate) non racconta i gol vecchi.
  * Un gol annullato al VAR fa scendere il punteggio: non scrive niente, e il gol vero dopo riscrive.
  */
 async function announceGoals(ctx: MutationCtx, before: Doc<"footballMatches">, match: ProviderMatch, details?: ProviderDetails) {
   if (!match.score || before.state === "post") return;
   if (match.state !== "in" && !(match.state === "post" && before.state === "in")) return;
+  const score = match.score;
   const was = before.score ?? { home: 0, away: 0 };
-  for (const side of ["home", "away"] as const) {
-    if (match.score[side] <= was[side]) continue;
+  const scoringSides = (["home", "away"] as const).filter((side) => score[side] > was[side]);
+  if (scoringSides.length === 0) return;
+
+  // Tutte le chat che seguono una delle due squadre: un gol dell'avversaria arriva a chi pinna la squadra in campo.
+  const conversations = new Set<Id<"conversations">>();
+  for (const teamId of [match.home.teamId, match.away.teamId]) {
     const pins = await ctx.db
       .query("teamPins")
-      .withIndex("by_teamId", (q) => q.eq("teamId", match[side].teamId))
+      .withIndex("by_teamId", (q) => q.eq("teamId", teamId))
       .take(MAX_PINS_SCANNED);
-    if (pins.length === 0) continue;
+    for (const pin of pins) conversations.add(pin.conversationId);
+  }
+  if (conversations.size === 0) return;
+
+  for (const side of scoringSides) {
     // Il marcatore si dice solo se il riassunto conta gli stessi gol del tabellone: se è indietro sarebbe quello di prima.
     const goals = (details?.events ?? []).filter((e) => GOAL_KINDS.has(e.kind) && e.side === side);
-    const last = goals.length === match.score[side] ? goals.at(-1) : undefined;
-    const system = {
-      action: "goal" as const,
-      teamName: match[side].shortName || match[side].name,
+    const last = goals.length === score[side] ? goals.at(-1) : undefined;
+    const teamName = match[side].shortName || match[side].name;
+    const minute = last?.minute ?? match.clock;
+    const alert = {
+      side,
+      teamName,
       home: match.home.abbreviation,
       away: match.away.abbreviation,
-      score: { home: match.score.home, away: match.score.away },
-      minute: last?.minute ?? match.clock,
-      scorer: last?.player,
-      scorerKind: last?.player ? (last.kind as "goal" | "penaltyGoal" | "ownGoal") : undefined,
+      score: { home: score.home, away: score.away },
+      ...(minute ? { minute } : {}),
+      ...(last?.player ? { scorer: last.player, scorerKind: last.kind as "goal" | "penaltyGoal" | "ownGoal" } : {}),
     };
-    for (const pin of pins) await ctx.db.insert("messages", { conversationId: pin.conversationId, kind: "system", body: "", system });
+    for (const conversationId of conversations) {
+      await ctx.db.insert("footballGoalAlerts", { conversationId, ...alert });
+      const old = await ctx.db
+        .query("footballGoalAlerts")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+        .order("desc")
+        .take(MAX_GOAL_ALERTS + 1);
+      for (const row of old.slice(MAX_GOAL_ALERTS)) await ctx.db.delete("footballGoalAlerts", row._id);
+    }
   }
 }
 

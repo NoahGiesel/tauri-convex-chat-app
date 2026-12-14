@@ -611,7 +611,7 @@ export default defineSchema({
     .index("by_lastMatchId", ["lastMatchId"])
     .index("by_nextMatchId", ["nextMatchId"]),
 
-  /** Le squadre di calcio pinnate in una chat diretta, al massimo 3 per chat (docs/TEAM-PINS-SPEC.md). */
+  /** Le squadre di calcio pinnate in una chat diretta, al massimo 5 per chat (docs/TEAM-PINS-SPEC.md). */
   teamPins: defineTable({
     conversationId: v.id("conversations"),
     /** Id ESPN della squadra, come in `footballTeams`. */
@@ -646,6 +646,25 @@ export default defineSchema({
     .index("by_eventId", ["eventId"])
     // Il giro dei 30 secondi cerca le partite in corso e quelle che stanno per iniziare; la pulizia quelle finite da tempo.
     .index("by_state_and_kickoff", ["state", "kickoff"]),
+
+  /**
+   * I gol appena segnati in una partita seguita da una chat: solo per il toast temporaneo del client, non sono
+   * messaggi e non entrano nella chat. Le righe vecchie si potano a ogni gol.
+   */
+  footballGoalAlerts: defineTable({
+    conversationId: v.id("conversations"),
+    /** La squadra che ha segnato, come la scrive il tabellone (nome breve). */
+    teamName: v.string(),
+    /** Chi ha segnato il gol: home o away, così il client sa anche quando segna l'avversaria. */
+    side: footballSideKey,
+    home: v.string(),
+    away: v.string(),
+    score: v.object({ home: v.number(), away: v.number() }),
+    minute: v.optional(v.string()),
+    /** Chi ha segnato, quando il riassunto ESPN lo dice già; `kind` distingue rigore e autogol. */
+    scorer: v.optional(v.string()),
+    scorerKind: v.optional(v.union(v.literal("goal"), v.literal("penaltyGoal"), v.literal("ownGoal"))),
+  }).index("by_conversation", ["conversationId"]),
 
   /** Eventi, formazioni e statistiche di una partita per il drawer: una copia alleggerita del riassunto ESPN. */
   footballMatchDetails: defineTable({

@@ -91,6 +91,39 @@ const matchView = (m: Doc<"footballMatches">) => ({
   fetchedAt: m.fetchedAt,
 });
 
+/** Quanti avvisi di gol recenti mostrare al client (gli stessi che la mutazione tiene per chat). */
+const MAX_GOAL_ALERTS = 10;
+
+/** I gol recenti delle partite seguite dalla chat, dal più vecchio al più recente: servono al toast, non alla chat. */
+export const goalAlerts = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const me = await getProfile(ctx);
+    if (!me) return [];
+    const member = await ctx.db
+      .query("members")
+      .withIndex("by_conversation_and_profile", (q) => q.eq("conversationId", args.conversationId).eq("profileId", me._id))
+      .unique();
+    if (!member) return [];
+    const rows = await ctx.db
+      .query("footballGoalAlerts")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId))
+      .order("desc")
+      .take(MAX_GOAL_ALERTS);
+    return rows.reverse().map((row) => ({
+      id: row._id,
+      side: row.side,
+      teamName: row.teamName,
+      home: row.home,
+      away: row.away,
+      score: row.score,
+      minute: row.minute ?? null,
+      scorer: row.scorer ?? null,
+      scorerKind: row.scorerKind ?? null,
+    }));
+  },
+});
+
 /** Le squadre pinnate in una chat, nell'ordine in cui sono state aggiunte, ognuna con la sua prossima partita. */
 export const list = query({
   args: { conversationId: v.id("conversations") },

@@ -257,8 +257,8 @@
 }
 
 /*
- * Aura della riga del gol appena arrivata (GoalLine in team-pins/system-line.tsx): una scia nei colori sfumati dell'AI
- * percorre tutto il bordo, giro dopo giro, per 20 secondi, con un alone morbido; poi si spegne.
+ * Aura del toast del gol (GoalToast in team-pins/goal-toast.tsx): una scia nei colori sfumati dell'AI
+ * percorre tutto il bordo, giro dopo giro, con un alone morbido; sparisce col toast.
  */
 @property --goal-aura-angle {
   syntax: "<angle>";
