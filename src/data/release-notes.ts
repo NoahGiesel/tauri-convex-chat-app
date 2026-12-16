@@ -8,7 +8,14 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
-    items: { en: [], it: [] },
+    items: {
+      en: [
+        "The goal toast now appears inside the chat it belongs to, as a card with both crests and the score. It stays 6 seconds (paused while you hover it or the window is in the background), merges quick goals of the same match, can be closed with X, and opens the match when clicked",
+      ],
+      it: [
+        "Il toast del gol ora compare dentro la chat a cui appartiene, come una card con gli stemmi di entrambe le squadre e il punteggio. Resta 6 secondi (in pausa mentre ci passi sopra o la finestra è in secondo piano), unisce i gol ravvicinati della stessa partita, si chiude con la X e apre la partita al clic",
+      ],
+    },
   },
   {
     version: "0.1.50",
