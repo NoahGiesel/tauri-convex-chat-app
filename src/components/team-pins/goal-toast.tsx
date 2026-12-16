@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Crest } from "@/components/team-pins/crest";
 import { useI18n } from "@/i18n/i18n-provider";
-import { GOAL_TOAST_EXIT_MS, GOAL_TOAST_MS, type GoalToastItem } from "@/lib/goal-toasts";
+import { GOAL_TOAST_EXIT_MS, type GoalToastItem } from "@/lib/goal-toasts";
 import type { TeamChip } from "@/lib/team-pins";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +83,6 @@ export function GoalToast({
       >
         {/* L'aura vive su un livello a parte: la sua animazione non deve toccare quella di entrata e uscita. */}
         <div
-          style={{ "--goal-toast-ms": `${GOAL_TOAST_MS}ms` } as React.CSSProperties}
           className="goal-aura relative rounded-xl border border-app-border-strong bg-app-panel shadow-xl"
         >
         {match ? (
