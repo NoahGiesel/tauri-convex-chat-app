@@ -5,13 +5,15 @@ import { AlertTriangle, X } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Crest } from "@/components/team-pins/crest";
-import { GoalToast, type GoalAlert } from "@/components/team-pins/goal-toast";
+import { GoalToast } from "@/components/team-pins/goal-toast";
 import { MatchDrawer } from "@/components/team-pins/match-drawer";
 import { HoverCard, MatchHoverContent, NoMatchHoverContent, useHoverCard } from "@/components/team-pins/match-hover-card";
 import { StateLabel, StatusDot, useMatchTimes } from "@/components/team-pins/match-label";
 import type { DrawerSlot } from "@/hooks/use-drawer-slot";
+import { useGoalToasts } from "@/hooks/use-goal-toasts";
 import { useMatchDrawer } from "@/hooks/use-match-drawer";
 import { useI18n } from "@/i18n/i18n-provider";
+import { chipForGoal, goalAnnouncement } from "@/lib/goal-toasts";
 import { chipState, isUnavailable, type ChipState } from "@/lib/match-chip";
 import { teamIdsOf } from "@/lib/match-drawer";
 import type { OpenedMatch } from "@/lib/match-schedule";
@@ -20,8 +22,6 @@ import { cn } from "@/lib/utils";
 
 /** Ogni quanto il chip ricontrolla l'ora: decide quale partita mostrare e se il dato è vecchio. */
 const CLOCK_TICK_MS = 15_000;
-/** Per quanto resta il toast di un gol prima di sparire da solo. */
-const GOAL_TOAST_MS = 5_000;
 
 function useNow(everyMs: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -41,6 +41,7 @@ function useNow(everyMs: number): number {
 export function TeamPinRow({
   conversationId,
   drawer,
+  toastSlot,
   leading,
 }: {
   conversationId: Id<"conversations">;
@@ -48,6 +49,8 @@ export function TeamPinRow({
   leading?: ReactNode;
   /** Lo spazio del drawer accanto alla chat e la disposizione scelta per questa finestra. */
   drawer: DrawerSlot;
+  /** La colonna della chat in cui compare il toast di un gol. */
+  toastSlot: HTMLElement | null;
 }) {
   const { t } = useI18n();
   const pins = useQuery(api.teamPins.list, { conversationId });
@@ -60,9 +63,6 @@ export function TeamPinRow({
   const chipButtons = useRef(new Map<string, HTMLButtonElement>());
   /** La partita vecchia aperta dal tab Partite: vive nel drawer, e si perde quando cambia o si chiude il chip. */
   const [opened, setOpened] = useState<OpenedMatch | null>(null);
-  /** I gol nuovi da mostrare come toast, uno alla volta; non sono messaggi e spartiscono da soli. */
-  const [goalToasts, setGoalToasts] = useState<GoalAlert[]>([]);
-  const seenGoalAlerts = useRef<Set<string> | null>(null);
   const open = drawerState.chip;
   const openKey = open?.key ?? null;
 
@@ -71,23 +71,20 @@ export function TeamPinRow({
     setOpened(null);
   }, [openKey]);
 
-  // Al primo caricamento gli avvisi già presenti si segnano come visti: niente raffica di toast aprendo la chat.
+  // Senza pin la fila non c'è e nemmeno i toast: gli avvisi non si accodano mentre nessuno li può vedere.
+  const hasPins = !!pins && pins.length > 0;
+  const toasts = useGoalToasts(hasPins ? goalAlerts : undefined);
+  const toastChip = toasts.current ? chipForGoal(chips, toasts.current.goal) : null;
+  /** Il testo per lo screen reader: si imposta quando parte un toast e resta finché non ne parte un altro. */
+  const [announcement, setAnnouncement] = useState("");
+  const currentId = toasts.current?.goal.id;
   useEffect(() => {
-    if (!goalAlerts) return;
-    const seen = seenGoalAlerts.current;
-    const fresh = seen ? goalAlerts.filter((goal) => !seen.has(goal.id)) : [];
-    seenGoalAlerts.current = new Set(goalAlerts.map((goal) => goal.id));
-    if (fresh.length > 0) setGoalToasts((current) => [...current, ...fresh]);
-  }, [goalAlerts]);
+    if (toasts.current) setAnnouncement(goalAnnouncement(toasts.current.goal, t));
+    // Solo all'inizio di un nuovo toast: il testo dipende dal gol, non dal resto dello stato.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId]);
 
-  const currentGoal = goalToasts[0];
-  useEffect(() => {
-    if (!currentGoal) return;
-    const timer = window.setTimeout(() => setGoalToasts((current) => current.slice(1)), GOAL_TOAST_MS);
-    return () => window.clearTimeout(timer);
-  }, [currentGoal]);
-
-  if (!pins || pins.length === 0) return null;
+  if (!pins || pins.length === 0) return <div role="status" className="sr-only" />;
 
   const openChip = (chip: TeamChip) => {
     // Un secondo clic sul chip di una partita vecchia torna alla partita del chip, non chiude il drawer.
@@ -150,7 +147,27 @@ export function TeamPinRow({
           />,
           drawer.slot,
         )}
-      {currentGoal && <GoalToast key={currentGoal.id} goal={currentGoal} />}
+      {/* Sempre montato, anche prima del primo gol: un'area live nata insieme al testo non verrebbe letta. */}
+      <div role="status" className="sr-only">
+        {announcement}
+      </div>
+      {toasts.current && toastSlot && (
+        <GoalToast
+          key={toasts.current.key}
+          item={toasts.current}
+          chip={toastChip}
+          leaving={toasts.leaving}
+          slot={toastSlot}
+          onPause={toasts.pause}
+          onResume={toasts.resume}
+          onDismiss={toasts.dismiss}
+          onOpen={() => {
+            // Se il drawer è già aperto su questo chip resta aperto.
+            if (toastChip && !drawerState.isOpen(toastChip)) drawerState.toggle(toastChip);
+            toasts.dismiss();
+          }}
+        />
+      )}
     </>
   );
 }

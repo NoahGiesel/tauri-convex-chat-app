@@ -257,13 +257,20 @@
 }
 
 /*
- * Aura del toast del gol (GoalToast in team-pins/goal-toast.tsx): una scia nei colori sfumati dell'AI
- * percorre tutto il bordo, giro dopo giro, con un alone morbido; sparisce col toast.
+ * Aura del toast del gol (GoalToast in team-pins/goal-toast.tsx): una scia nei colori sfumati dell'AI percorre il
+ * bordo della card, lenta (3s a giro), con un alone tenue. Dura quanto il toast: la durata arriva dalla variabile
+ * --goal-toast-ms (GOAL_TOAST_MS), con entrata di 0.4s e uscita negli ultimi 0.6s. Il fondo è della card (bg-app-panel).
+ * Con movimento ridotto resta un anello fermo, senza alone e senza giro.
  */
 @property --goal-aura-angle {
   syntax: "<angle>";
   inherits: true;
   initial-value: 0deg;
+}
+@property --goal-aura-opacity {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
 }
 .goal-aura {
   --goal-aura-trail: conic-gradient(
@@ -278,11 +285,9 @@
   );
   position: relative;
   isolation: isolate;
-  /* Il fondo diventa pieno, così l'alone dietro non tinge l'interno. */
-  background: linear-gradient(var(--app-accent-soft), var(--app-accent-soft)), var(--app-bg);
   animation:
-    goal-aura-spin 2.5s linear 8,
-    goal-aura-life 20s linear forwards;
+    goal-aura-spin 3s linear infinite,
+    goal-aura-life var(--goal-toast-ms, 6s) linear forwards;
 }
 .goal-aura::before,
 .goal-aura::after {
@@ -303,16 +308,11 @@
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-/* L'alone: lo stesso gradiente sfocato, dietro la riga. */
+/* L'alone: lo stesso gradiente sfocato, dietro la card. */
 .goal-aura::after {
   z-index: -1;
   filter: blur(9px);
-  opacity: calc(var(--goal-aura-opacity, 0) * 0.6);
-}
-@property --goal-aura-opacity {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
+  opacity: calc(var(--goal-aura-opacity, 0) * 0.35);
 }
 @keyframes goal-aura-spin {
   to {
@@ -323,8 +323,8 @@
   0% {
     --goal-aura-opacity: 0;
   }
-  4%,
-  88% {
+  7%,
+  90% {
     --goal-aura-opacity: 1;
   }
   100% {
@@ -333,7 +333,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .goal-aura {
+    --goal-aura-opacity: 1;
+    --goal-aura-angle: 200deg;
     animation: none;
+  }
+  .goal-aura::after {
+    display: none;
   }
 }
 
