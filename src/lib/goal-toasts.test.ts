@@ -3,6 +3,7 @@ import {
   chipForGoal,
   enqueueGoals,
   GOAL_ALERT_MAX_AGE_MS,
+  GoalClock,
   goalAnnouncement,
   type GoalAlert,
   type GoalToastItem,
@@ -98,10 +99,58 @@ describe("goalAnnouncement", () => {
   });
   it("aggiunge minuto e marcatore", () => {
     const out = goalAnnouncement(goal({ minute: "67'", scorer: "Lautaro" }), t);
-    expect(out).toContain(` teamPins.goalAnnounceMinute{"minute":"67'"} teamPins.goalAnnounceScorer{"scorer":"Lautaro"}`);
+    expect(out).toContain(` teamPins.goalAnnounceMinute{"minute":"67"} teamPins.goalAnnounceScorer{"scorer":"Lautaro"}`);
   });
   it("sceglie rigore e autogol", () => {
     expect(goalAnnouncement(goal({ scorer: "A", scorerKind: "penaltyGoal" }), t)).toContain("goalAnnouncePenalty");
     expect(goalAnnouncement(goal({ scorer: "A", scorerKind: "ownGoal" }), t)).toContain("goalAnnounceOwnGoal");
+  });
+});
+
+describe("goalAnnouncement con la partita", () => {
+  const t = ((key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ""}`) as never;
+  const match = { home: { name: "Inter" }, away: { name: "Milan" } } as never;
+
+  it("usa i nomi delle squadre se c'è la partita, le sigle altrimenti", () => {
+    expect(goalAnnouncement(goal(), t, match)).toContain('"home":"Inter"');
+    expect(goalAnnouncement(goal(), t, match)).toContain('"away":"Milan"');
+    expect(goalAnnouncement(goal(), t, null)).toContain('"home":"INT"');
+  });
+  it("toglie gli apostrofi dal minuto", () => {
+    expect(goalAnnouncement(goal({ minute: "90'+3'" }), t)).toContain('"minute":"90+3"');
+    expect(goalAnnouncement(goal({ minute: "45’" }), t)).toContain('"minute":"45"');
+  });
+});
+
+describe("enqueueGoals con il toast in testa che esce", () => {
+  it("accoda il gol della stessa partita invece di unirlo", () => {
+    const head = item(goal({ id: "a", eventId: "e1" }));
+    const newer = goal({ id: "b", eventId: "e1", score: { home: 2, away: 0 } });
+    const q = enqueueGoals([head], [newer], NOW, true);
+    expect(q.map((i) => [i.goal.id, i.count])).toEqual([["a", 1], ["b", 1]]);
+  });
+  it("un terzo gol si unisce a quello accodato, non a quello che esce", () => {
+    const q = enqueueGoals([item(goal({ id: "a" })), item(goal({ id: "b" }))], [goal({ id: "c" })], NOW, true);
+    expect(q.map((i) => [i.goal.id, i.count])).toEqual([["a", 1], ["c", 2]]);
+  });
+});
+
+describe("GoalClock", () => {
+  it("non risente dello skew dell'orologio del client", () => {
+    const clock = new GoalClock();
+    const skew = 10 * 60_000; // client avanti di 10 minuti
+    const received = NOW + skew;
+    const live = goal({ createdAt: NOW - 500 });
+    const serverNow = clock.observe([live], received);
+    expect(serverNow - live.createdAt).toBe(0);
+    expect(enqueueGoals([], [live], serverNow)).toHaveLength(1);
+  });
+  it("scarta l'avviso in ritardo dopo una riconnessione, con lo stesso skew", () => {
+    const clock = new GoalClock();
+    const skew = -10 * 60_000; // client indietro
+    clock.observe([goal({ id: "live", createdAt: NOW })], NOW + skew + 300);
+    const late = goal({ id: "late", createdAt: NOW + 1000 });
+    const serverNow = clock.observe([late], NOW + 1000 + GOAL_ALERT_MAX_AGE_MS + 5000 + skew + 300);
+    expect(enqueueGoals([], [late], serverNow)).toEqual([]);
   });
 });
