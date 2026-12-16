@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.51",
     items: {
       en: [
         "The goal toast now appears inside the chat it belongs to, as a card with both crests and the score. It stays 6 seconds (paused while you hover it or the window is in the background), merges quick goals of the same match, can be closed with X, and opens the match when clicked",
