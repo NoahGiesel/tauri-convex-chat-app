@@ -2,6 +2,17 @@ packages:
   - "apps/*"
   - "packages/*"
 
+overrides:
+  # Dependabot: Windows command/argument injection (< 7.1.1) and pong-flood DoS in ws 8 (< 8.23.0).
+  "cross-spawn@<7.1.1": "^7.1.1"
+  "ws@>=8.0.0 <8.23.0": "^8.23.0"
+  # Force patched serialize-javascript for mocha 10 (which declares ^6.0.2).
+  # serialize-javascript 7 only drops Node < 20 and keeps the serialize(obj, opts) API.
+  "serialize-javascript@<7.0.3": "^7.0.3"
+  # @wdio/utils 9.x pins @puppeteer/browsers 2.x, which depends on the vulnerable extract-zip.
+  # 3.x keeps the API @wdio/utils uses and unpacks with modern-tar instead.
+  "@puppeteer/browsers": "3.3.3"
+
 allowBuilds:
   edgedriver: false
   esbuild: false
