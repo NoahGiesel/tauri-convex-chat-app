@@ -26,7 +26,7 @@ describe('Team pins', () => {
     await alice.seesTeamInPicker('Italy', 'National team');
   });
 
-  it('the picker refuses a team already pinned, and a 4th pin', async () => {
+  it('the picker refuses a team already pinned, and a 6th pin', async () => {
     const { alice } = await twoFriendsWithTeamPins();
     await alice.openChat('Carol Test');
 
@@ -34,9 +34,17 @@ describe('Team pins', () => {
     await alice.pickTeam('Internazionale');
     await alice.seesPickerRefusal('Internazionale is already pinned');
 
+    // The chat starts with 3 pins (Inter, AC Milan, Juventus): a chat holds 5.
     await alice.searchTeamsAgain('napoli');
     await alice.pickTeam('Napoli');
-    await alice.seesPickerRefusal('This chat already has 3 Team pins. Remove one first.');
+    await alice.seesSystemLine('📌 Alice Test pinned Napoli');
+    await alice.searchTeams('atalanta');
+    await alice.pickTeam('Atalanta');
+    await alice.seesSystemLine('📌 Alice Test pinned Atalanta');
+
+    await alice.searchTeams('arsenal');
+    await alice.pickTeam('Arsenal');
+    await alice.seesPickerRefusal('This chat already has 5 Team pins. Remove one first.');
   });
 
   it('either friend removes a pin, for both, with its System line', async () => {

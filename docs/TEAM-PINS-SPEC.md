@@ -197,7 +197,7 @@ Implementation tickets merge into `master` one by one, and a release can be cut 
 **`convex-test`, beside the code in `convex/`.** ESPN is faked with **recorded real responses**, saved once as JSON fixtures and trimmed of the fields we don't read. Tests serve them through `vi.stubGlobal("fetch")`, as `convex/previews.test.ts` does, with a helper to tweak the score or state. They use fake timers for the crons and scheduled jobs. The fixtures cover scoreboards in pre / in / HT / post, FT-AET, FT-Pens and postponed, plus a summary, a team with `nextEvent`, and a team list. Scenarios:
 
 1. Adding a pin in a direct chat creates the pin and a silent System line (`lastMessageAt` unchanged), and looks up the next match.
-2. Refused: in a group chat, a 4th pin, a duplicate team, and a non-member adding, removing or reading.
+2. Refused: in a group chat, a 6th pin, a duplicate team, and a non-member adding, removing or reading.
 3. Either person can remove a pin, which adds an "unpinned" System line.
 4. An idle tick fetches nothing.
 5. A match within 60 min of kick-off: one scoreboard fetch per league, even with two chats or a derby, plus its summary.
