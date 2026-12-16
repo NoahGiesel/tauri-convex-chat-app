@@ -30,15 +30,30 @@ export function matchKeyOf(goal: GoalAlert): string {
  * oltre GOAL_TOAST_MAX_QUEUE cadono i più vecchi in attesa, mai quello in vista.
  */
 export function enqueueGoals(queue: GoalToastItem[], fresh: GoalAlert[], now: number): GoalToastItem[] {
-  // CONTRATTO: implementazione minima, da completare (impl-queue).
-  void now;
-  return [...queue, ...fresh.map((goal) => ({ key: matchKeyOf(goal), goal, count: 1 }))];
+  let next = queue;
+  for (const goal of fresh) {
+    if (now - goal.createdAt > GOAL_ALERT_MAX_AGE_MS) continue;
+    const key = matchKeyOf(goal);
+    const at = next.findIndex((item) => item.key === key);
+    if (at >= 0) {
+      // Stessa partita: il toast tiene il suo posto, ma mostra l'ultimo gol.
+      next = next.map((item, i) => (i === at ? { ...item, goal, count: item.count + 1 } : item));
+    } else {
+      next = [...next, { key, goal, count: 1 }];
+    }
+  }
+  if (next.length <= GOAL_TOAST_MAX_QUEUE) return next;
+  // Cadono i più vecchi in attesa (indice >= 1): quello in vista resta.
+  return [next[0], ...next.slice(next.length - (GOAL_TOAST_MAX_QUEUE - 1))];
 }
 
 /** Il chip della partita del gol, se è ancora nella fila: dà gli stemmi al toast e apre il drawer al clic. */
 export function chipForGoal(chips: TeamChip[], goal: GoalAlert): TeamChip | null {
-  // CONTRATTO: implementazione minima, da completare (impl-queue).
-  return chips.find((chip) => chip.match?.eventId === goal.eventId) ?? null;
+  if (goal.eventId !== null) return chips.find((chip) => chip.match?.eventId === goal.eventId) ?? null;
+  return (
+    chips.find((chip) => chip.match?.home.abbreviation === goal.home && chip.match?.away.abbreviation === goal.away) ??
+    null
+  );
 }
 
 /**
@@ -46,7 +61,24 @@ export function chipForGoal(chips: TeamChip[], goal: GoalAlert): TeamChip | null
  * `t` è la funzione di traduzione di useI18n.
  */
 export function goalAnnouncement(goal: GoalAlert, t: Translate): string {
-  // CONTRATTO: implementazione minima, da completare (impl-queue).
-  void t;
-  return `${goal.teamName} ${goal.home} ${goal.score.home} ${goal.away} ${goal.score.away}`;
+  const parts = [
+    t("teamPins.goalAnnounce", {
+      team: goal.teamName,
+      home: goal.home,
+      homeScore: goal.score.home,
+      away: goal.away,
+      awayScore: goal.score.away,
+    }),
+  ];
+  if (goal.minute) parts.push(t("teamPins.goalAnnounceMinute", { minute: goal.minute }));
+  if (goal.scorer) {
+    const key =
+      goal.scorerKind === "ownGoal"
+        ? "teamPins.goalAnnounceOwnGoal"
+        : goal.scorerKind === "penaltyGoal"
+          ? "teamPins.goalAnnouncePenalty"
+          : "teamPins.goalAnnounceScorer";
+    parts.push(t(key, { scorer: goal.scorer }));
+  }
+  return parts.join(" ");
 }
