@@ -2,6 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# Force patched serialize-javascript for mocha 10 (which declares ^6.0.2).
+# serialize-javascript 7 only drops Node < 20 and keeps the serialize(obj, opts) API.
+overrides:
+  "serialize-javascript@<7.0.3": "^7.0.3"
+
 allowBuilds:
   edgedriver: false
   esbuild: false

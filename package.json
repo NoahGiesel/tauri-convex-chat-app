@@ -38,7 +38,7 @@
     "better-auth": "~1.7.30",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.1",
-    "convex": "^1.49.0",
+    "convex": "^1.51.2",
     "emoji-picker-react": "^4.12.0",
     "lucide-react": "^1.65.0",
     "maplibre-gl": "^5",
