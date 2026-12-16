@@ -42,6 +42,7 @@ export function TeamPinRow({
   conversationId,
   drawer,
   toastSlot,
+  toastVisible,
   leading,
 }: {
   conversationId: Id<"conversations">;
@@ -51,6 +52,8 @@ export function TeamPinRow({
   drawer: DrawerSlot;
   /** La colonna della chat in cui compare il toast di un gol. */
   toastSlot: HTMLElement | null;
+  /** Vero se la colonna della chat si vede: nascosta (Impostazioni, libreria media) il toast non consuma il suo tempo. */
+  toastVisible: boolean;
 }) {
   const { t } = useI18n();
   const pins = useQuery(api.teamPins.list, { conversationId });
@@ -73,18 +76,21 @@ export function TeamPinRow({
 
   // Senza pin la fila non c'è e nemmeno i toast: gli avvisi non si accodano mentre nessuno li può vedere.
   const hasPins = !!pins && pins.length > 0;
-  const toasts = useGoalToasts(hasPins ? goalAlerts : undefined);
+  const toasts = useGoalToasts(hasPins ? goalAlerts : undefined, toastVisible);
   const toastChip = toasts.current ? chipForGoal(chips, toasts.current.goal) : null;
   /** Il testo per lo screen reader: si imposta quando parte un toast e resta finché non ne parte un altro. */
   const [announcement, setAnnouncement] = useState("");
   const currentId = toasts.current?.goal.id;
   useEffect(() => {
-    if (toasts.current) setAnnouncement(goalAnnouncement(toasts.current.goal, t));
+    if (!toasts.current) return;
+    const text = goalAnnouncement(toasts.current.goal, t, toastChip?.match);
+    // Prima si svuota e al giro dopo si riscrive: un testo identico (gol annullato dal VAR e poi rifatto) viene riletto.
+    setAnnouncement("");
+    const timer = window.setTimeout(() => setAnnouncement(text), 50);
+    return () => window.clearTimeout(timer);
     // Solo all'inizio di un nuovo toast: il testo dipende dal gol, non dal resto dello stato.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId]);
-
-  if (!pins || pins.length === 0) return <div role="status" className="sr-only" />;
 
   const openChip = (chip: TeamChip) => {
     // Un secondo clic sul chip di una partita vecchia torna alla partita del chip, non chiude il drawer.
@@ -106,8 +112,16 @@ export function TeamPinRow({
     else chipButtons.current.delete(key);
   };
 
+  /** Sparendo il toast con il focus dentro: sul chip della partita, se c'è ancora, altrimenti sul campo di scrittura. */
+  const restoreToastFocus = () => {
+    const button = toastChip && chipButtons.current.get(toastChip.key);
+    if (button) button.focus();
+    else toastSlot?.querySelector<HTMLElement>("textarea")?.focus();
+  };
+
   return (
     <>
+      {pins && pins.length > 0 && (
       <div data-team-pin-row className="shrink-0 border-b border-app-border">
         <div className="flex h-11 items-center gap-2 pl-3">
           {leading && (
@@ -130,6 +144,7 @@ export function TeamPinRow({
         </div>
         </div>
       </div>
+      )}
       {open?.match &&
         drawer.slot &&
         createPortal(
@@ -147,7 +162,7 @@ export function TeamPinRow({
           />,
           drawer.slot,
         )}
-      {/* Sempre montato, anche prima del primo gol: un'area live nata insieme al testo non verrebbe letta. */}
+      {/* Sempre montato nello stesso posto (anche senza pin, anche prima del primo gol): un'area live nata insieme al testo non verrebbe letta. */}
       <div role="status" className="sr-only">
         {announcement}
       </div>
@@ -161,6 +176,7 @@ export function TeamPinRow({
           onPause={toasts.pause}
           onResume={toasts.resume}
           onDismiss={toasts.dismiss}
+          onRestoreFocus={restoreToastFocus}
           onOpen={() => {
             // Se il drawer è già aperto su questo chip resta aperto.
             if (toastChip && !drawerState.isOpen(toastChip)) drawerState.toggle(toastChip);

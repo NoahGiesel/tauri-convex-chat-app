@@ -630,7 +630,7 @@ export const de: Messages = {
   "teamPins.goalAnnouncePenalty": "Torschütze {scorer}, Elfmeter.",
   "teamPins.goalAnnounceOwnGoal": "Eigentor von {scorer}.",
   "teamPins.goalOpenMatch": "Spiel öffnen",
-  "teamPins.goalCount": "{count} Tore",
+  "teamPins.goalDismiss": "Torhinweis schließen",
   "teamPins.alreadyPinned": "{team} ist schon angeheftet",
   "teamPins.nationalTeam": "Nationalmannschaft",
   "teamPins.unpin": "{team} lösen",

@@ -68,9 +68,9 @@ Check contrast before shipping: body text ≥ 7:1 on `panel`, muted/dim text ≥
 
 ## Light themes
 
-`mode: "light"` is supported by the format and `applyTheme`, but no light preset ships yet:
-the derived tokens (tints mixed towards `panel`, `accentText` mixed towards white) were tuned for
-dark surfaces and need a light variant before a light preset is added.
+`mode: "light"` is supported by the format and `applyTheme`, and `presets.json` ships four light presets
+(daylight, paper, mint, atelier). The derived tokens (tints mixed towards `panel`, `accentText` mixed
+towards white) have a light variant; check contrast on a light preset whenever you add a token.
 
 ## Floating surfaces and z-index
 
