@@ -283,7 +283,6 @@
     #f59e0b 345deg,
     transparent 360deg
   );
-  position: relative;
   isolation: isolate;
   animation:
     goal-aura-spin 2.4s linear 2,

@@ -21,8 +21,8 @@ export interface GoalToasts {
   /** Vero negli ultimi GOAL_TOAST_EXIT_MS del toast: la vista fa partire l'animazione d'uscita. */
   leaving: boolean;
   /** Ferma il conto alla rovescia (mouse sopra, focus dentro). Riprende da dove era con resume. */
-  pause: () => void;
-  resume: () => void;
+  pause: (reason: "hover" | "focus") => void;
+  resume: (reason: "hover" | "focus") => void;
   /** Chiude subito il toast in vista (X, clic che apre la partita), con l'animazione d'uscita. */
   dismiss: () => void;
 }
@@ -31,7 +31,8 @@ export interface GoalToasts {
  * La coda dei toast dei gol di una chat. Al primo caricamento gli avvisi già presenti si segnano come visti.
  * Il conto alla rovescia va avanti solo con la finestra in vista e a fuoco, e non col mouse sopra.
  */
-export function useGoalToasts(goalAlerts: GoalAlert[] | undefined): GoalToasts {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function useGoalToasts(goalAlerts: GoalAlert[] | undefined, _visible: boolean): GoalToasts {
   const [queue, setQueue] = useState<GoalToastItem[]>([]);
   const [leaving, setLeaving] = useState(false);
   const [gap, setGap] = useState(false);
@@ -108,8 +109,8 @@ export function useGoalToasts(goalAlerts: GoalAlert[] | undefined): GoalToasts {
     return () => window.clearTimeout(timer);
   }, [gap]);
 
-  const pause = useCallback(() => setPaused(true), []);
-  const resume = useCallback(() => setPaused(false), []);
+  const pause = useCallback((_reason: "hover" | "focus") => setPaused(true), []);
+  const resume = useCallback((_reason: "hover" | "focus") => setPaused(false), []);
   const dismiss = useCallback(() => {
     remaining.current = GOAL_TOAST_EXIT_MS;
     setForced(true);

@@ -630,7 +630,7 @@ export const it: Messages = {
   "teamPins.goalAnnouncePenalty": "Segna {scorer}, su rigore.",
   "teamPins.goalAnnounceOwnGoal": "Autogol di {scorer}.",
   "teamPins.goalOpenMatch": "Apri la partita",
-  "teamPins.goalCount": "{count} gol",
+  "teamPins.goalDismiss": "Chiudi avviso gol",
   "teamPins.alreadyPinned": "{team} è già pinnata in questa chat",
   "teamPins.nationalTeam": "Nazionale",
   "teamPins.unpin": "Togli il pin a {team}",

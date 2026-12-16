@@ -629,7 +629,7 @@ export const en = {
   "teamPins.goalAnnouncePenalty": "Scored by {scorer}, penalty.",
   "teamPins.goalAnnounceOwnGoal": "Own goal by {scorer}.",
   "teamPins.goalOpenMatch": "Open the match",
-  "teamPins.goalCount": "{count} goals",
+  "teamPins.goalDismiss": "Dismiss goal alert",
   "teamPins.alreadyPinned": "{team} is already pinned",
   "teamPins.nationalTeam": "National team",
   "teamPins.unpin": "Unpin {team}",

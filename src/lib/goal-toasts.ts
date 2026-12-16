@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import type { TeamChip } from "./team-pins";
+import type { PinMatch } from "./match-chip";
 import type { useI18n } from "@/i18n/i18n-provider";
 
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -60,7 +61,8 @@ export function chipForGoal(chips: TeamChip[], goal: GoalAlert): TeamChip | null
  * La frase che lo screen reader legge per il gol: niente emoji né segni ("–", "·"), solo parole e numeri.
  * `t` è la funzione di traduzione di useI18n.
  */
-export function goalAnnouncement(goal: GoalAlert, t: Translate): string {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function goalAnnouncement(goal: GoalAlert, t: Translate, _match?: PinMatch | null): string {
   const parts = [
     t("teamPins.goalAnnounce", {
       team: goal.teamName,
