@@ -664,6 +664,8 @@ export default defineSchema({
     /** Chi ha segnato, quando il riassunto ESPN lo dice già; `kind` distingue rigore e autogol. */
     scorer: v.optional(v.string()),
     scorerKind: v.optional(v.union(v.literal("goal"), v.literal("penaltyGoal"), v.literal("ownGoal"))),
+    /** La partita del gol (ESPN), così il client trova il chip della partita. Manca negli avvisi scritti prima. */
+    eventId: v.optional(v.string()),
   }).index("by_conversation", ["conversationId"]),
 
   /** Eventi, formazioni e statistiche di una partita per il drawer: una copia alleggerita del riassunto ESPN. */

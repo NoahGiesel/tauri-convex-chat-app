@@ -112,6 +112,8 @@ export const goalAlerts = query({
       .take(MAX_GOAL_ALERTS);
     return rows.reverse().map((row) => ({
       id: row._id,
+      createdAt: row._creationTime,
+      eventId: row.eventId ?? null,
       side: row.side,
       teamName: row.teamName,
       home: row.home,
