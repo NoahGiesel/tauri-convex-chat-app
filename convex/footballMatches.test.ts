@@ -261,6 +261,7 @@ describe("avvisi dei gol", () => {
     const alerts = await goalAlerts(t);
     expect(alerts).toHaveLength(2);
     expect(alerts[0].goal).toEqual({
+      eventId: "401874808",
       side: "home",
       teamName: "Inter Milan",
       home: "INT",

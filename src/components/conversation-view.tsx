@@ -271,6 +271,15 @@ export function ConversationView({
   };
   // Il drawer della partita vive accanto alla colonna della chat, che si restringe; la fila dei chip resta fuori.
   const { rowRef: chatRowRef, attachSlot, drawerSlot } = useDrawerSlot();
+  const [toastSlot, setToastSlot] = useState<HTMLDivElement | null>(null);
+  // La colonna della chat è nascosta (display:none) con Impostazioni o libreria media aperte: allora ha misura zero.
+  const [toastVisible, setToastVisible] = useState(false);
+  useEffect(() => {
+    if (!toastSlot) return;
+    const observer = new ResizeObserver(() => setToastVisible(toastSlot.offsetWidth > 0 && toastSlot.offsetHeight > 0));
+    observer.observe(toastSlot);
+    return () => observer.disconnect();
+  }, [toastSlot]);
   // Un'anteprima che compare cambia l'altezza: se eri in fondo alla chat, resti in fondo.
   const keepBottom = useCallback(() => {
     if (stickToBottom.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -981,10 +990,11 @@ export function ConversationView({
 
       {/* Messaggi e campo di scrittura restano montati (così non si perde la posizione) ma nascosti mentre si guarda l'elenco. */}
       <div className={cn("flex min-h-0 flex-1 flex-col", libraryOpen && "hidden")}>
-      {info && !isGroup && <TeamPinRow conversationId={conversationId} drawer={drawerSlot} leading={!showHeader ? mediaButtonInRow : undefined} />}
+      {info && !isGroup && <TeamPinRow conversationId={conversationId} drawer={drawerSlot} toastSlot={toastSlot} toastVisible={toastVisible} leading={!showHeader ? mediaButtonInRow : undefined} />}
       {/* Il drawer misura questa riga (messaggi e campo di scrittura): la fila dei chip resta sopra, sempre cliccabile. */}
       <div ref={chatRowRef} className="relative flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Relativa: il toast di un gol si ancora qui, sopra i messaggi del suo pannello. */}
+      <div ref={setToastSlot} className="relative flex min-w-0 flex-1 flex-col">
       <div ref={scrollRef} onScroll={onScroll} className={cn("min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-3", !revealed && "opacity-0")}>
         {!showHeader && !mediaInPinRow && (
           <div className="pointer-events-none sticky top-0 z-10 h-0">

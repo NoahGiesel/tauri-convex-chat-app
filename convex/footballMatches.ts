@@ -126,6 +126,7 @@ async function announceGoals(ctx: MutationCtx, before: Doc<"footballMatches">, m
     const teamName = match[side].shortName || match[side].name;
     const minute = last?.minute ?? match.clock;
     const alert = {
+      eventId: match.eventId,
       side,
       teamName,
       home: match.home.abbreviation,

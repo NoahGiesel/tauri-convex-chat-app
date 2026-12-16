@@ -68,6 +68,22 @@ Check contrast before shipping: body text ≥ 7:1 on `panel`, muted/dim text ≥
 
 ## Light themes
 
-`mode: "light"` is supported by the format and `applyTheme`, but no light preset ships yet:
-the derived tokens (tints mixed towards `panel`, `accentText` mixed towards white) were tuned for
-dark surfaces and need a light variant before a light preset is added.
+`mode: "light"` is supported by the format and `applyTheme`, and `presets.json` ships four light presets
+(daylight, paper, mint, atelier). The derived tokens (tints mixed towards `panel`, `accentText` mixed
+towards white) have a light variant; check contrast on a light preset whenever you add a token.
+
+## Floating surfaces and z-index
+
+There are no z-index tokens. Use this de-facto scale and do not add new values between steps:
+
+| z | Used by |
+|---|---|
+| 10 | minor sticky bits (e.g. media button) |
+| 20 | drop zones, reaction bar |
+| 30 | dividers, slash listbox, info sidebar |
+| 40 | match drawer, emoji picker, scheduled popover, status menu |
+| 45 | goal toast (above the drawer, below modals) |
+| 50 | modals, hover cards, fixed menus |
+| 100 | lightbox |
+
+Popovers, menus and hover cards share one surface: `rounded-xl border border-app-border-strong bg-app-panel shadow-xl`. Use `shadow-2xl` only for larger cards. Colors come from `--app-*` tokens, never hard-coded.

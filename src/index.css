@@ -257,13 +257,20 @@
 }
 
 /*
- * Aura del toast del gol (GoalToast in team-pins/goal-toast.tsx): una scia nei colori sfumati dell'AI
- * percorre tutto il bordo, giro dopo giro, con un alone morbido; sparisce col toast.
+ * Aura del toast del gol (GoalToast in team-pins/goal-toast.tsx): una scia nei colori sfumati dell'AI fa due giri
+ * del bordo della card (2.4s l'uno), con un alone tenue, e si spegne: resta la card col suo bordo. Dura meno di 5s
+ * e non segue la pausa del toast, così niente si muove a lungo. Il fondo è della card (bg-app-panel).
+ * Con movimento ridotto non c'è: la card ha già il suo bordo.
  */
 @property --goal-aura-angle {
   syntax: "<angle>";
   inherits: true;
   initial-value: 0deg;
+}
+@property --goal-aura-opacity {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
 }
 .goal-aura {
   --goal-aura-trail: conic-gradient(
@@ -276,13 +283,10 @@
     #f59e0b 345deg,
     transparent 360deg
   );
-  position: relative;
   isolation: isolate;
-  /* Il fondo diventa pieno, così l'alone dietro non tinge l'interno. */
-  background: linear-gradient(var(--app-accent-soft), var(--app-accent-soft)), var(--app-bg);
   animation:
-    goal-aura-spin 2.5s linear 8,
-    goal-aura-life 20s linear forwards;
+    goal-aura-spin 2.4s linear 2,
+    goal-aura-life 4.8s linear forwards;
 }
 .goal-aura::before,
 .goal-aura::after {
@@ -303,16 +307,11 @@
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-/* L'alone: lo stesso gradiente sfocato, dietro la riga. */
+/* L'alone: lo stesso gradiente sfocato, dietro la card. */
 .goal-aura::after {
   z-index: -1;
   filter: blur(9px);
-  opacity: calc(var(--goal-aura-opacity, 0) * 0.6);
-}
-@property --goal-aura-opacity {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
+  opacity: calc(var(--goal-aura-opacity, 0) * 0.35);
 }
 @keyframes goal-aura-spin {
   to {
@@ -323,8 +322,8 @@
   0% {
     --goal-aura-opacity: 0;
   }
-  4%,
-  88% {
+  8%,
+  80% {
     --goal-aura-opacity: 1;
   }
   100% {
