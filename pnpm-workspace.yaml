@@ -3,6 +3,9 @@ packages:
   - "packages/*"
 
 overrides:
+  # Dependabot: Windows command/argument injection (< 7.1.1) and pong-flood DoS in ws 8 (< 8.23.0).
+  "cross-spawn@<7.1.1": "^7.1.1"
+  "ws@>=8.0.0 <8.23.0": "^8.23.0"
   # Force patched serialize-javascript for mocha 10 (which declares ^6.0.2).
   # serialize-javascript 7 only drops Node < 20 and keeps the serialize(obj, opts) API.
   "serialize-javascript@<7.0.3": "^7.0.3"
