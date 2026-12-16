@@ -1,14 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  enqueueGoals,
-  GOAL_TOAST_EXIT_MS,
-  GOAL_TOAST_MS,
-  type GoalAlert,
-  type GoalToastItem,
-} from "@/lib/goal-toasts";
-
-/** Pausa tra un toast e il prossimo, col posto vuoto: il cambio non sembra uno sfarfallio. */
-const GOAL_TOAST_GAP_MS = 250;
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { GoalToastController, type PauseReason } from "@/lib/goal-toast-controller";
+import type { GoalAlert, GoalToastItem } from "@/lib/goal-toasts";
 
 /** La finestra si vede e ha il focus: solo allora il toast consuma il suo tempo. */
 function windowAttended(): boolean {
@@ -20,41 +12,33 @@ export interface GoalToasts {
   current: GoalToastItem | null;
   /** Vero negli ultimi GOAL_TOAST_EXIT_MS del toast: la vista fa partire l'animazione d'uscita. */
   leaving: boolean;
-  /** Ferma il conto alla rovescia (mouse sopra, focus dentro). Riprende da dove era con resume. */
-  pause: () => void;
-  resume: () => void;
+  /** Ferma il conto alla rovescia (mouse sopra, focus dentro); i due motivi si tengono separati. */
+  pause: (reason: PauseReason) => void;
+  resume: (reason: PauseReason) => void;
   /** Chiude subito il toast in vista (X, clic che apre la partita), con l'animazione d'uscita. */
   dismiss: () => void;
 }
 
 /**
- * La coda dei toast dei gol di una chat. Al primo caricamento gli avvisi già presenti si segnano come visti.
- * Il conto alla rovescia va avanti solo con la finestra in vista e a fuoco, e non col mouse sopra.
+ * La coda dei toast dei gol di una chat; la logica sta in GoalToastController, qui solo il collegamento a React.
+ * `visible` è falso quando il pannello non è sullo schermo (display:none): il conto si ferma come con la finestra
+ * non a fuoco.
  */
-export function useGoalToasts(goalAlerts: GoalAlert[] | undefined): GoalToasts {
-  const [queue, setQueue] = useState<GoalToastItem[]>([]);
-  const [leaving, setLeaving] = useState(false);
-  const [gap, setGap] = useState(false);
-  const [paused, setPaused] = useState(false);
-  // Chiusura chiesta dall'utente: va avanti anche col mouse sopra (la X è sotto il mouse).
-  const [forced, setForced] = useState(false);
-  const [attended, setAttended] = useState(windowAttended);
-  const seen = useRef<Set<string> | null>(null);
-  const queueRef = useRef(queue);
-  queueRef.current = queue;
-  // Quanto resta al toast in vista, in ms; si scala solo mentre il conto è in corso.
-  const remaining = useRef(GOAL_TOAST_MS);
+export function useGoalToasts(goalAlerts: GoalAlert[] | undefined, visible: boolean): GoalToasts {
+  const [controller] = useState(() => new GoalToastController());
+  const { current, leaving } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
 
   useEffect(() => {
-    if (!goalAlerts) return;
-    const known = seen.current;
-    const fresh = known ? goalAlerts.filter((goal) => !known.has(goal.id)) : [];
-    seen.current = new Set(goalAlerts.map((goal) => goal.id));
-    if (fresh.length > 0) setQueue((current) => enqueueGoals(current, fresh, Date.now()));
-  }, [goalAlerts]);
+    controller.activate();
+    return () => controller.deactivate();
+  }, [controller]);
+
+  useEffect(() => controller.ingest(goalAlerts), [controller, goalAlerts]);
+  useEffect(() => controller.setVisible(visible), [controller, visible]);
 
   useEffect(() => {
-    const update = () => setAttended(windowAttended());
+    const update = () => controller.setAttended(windowAttended());
+    update();
     document.addEventListener("visibilitychange", update);
     window.addEventListener("focus", update);
     window.addEventListener("blur", update);
@@ -63,58 +47,16 @@ export function useGoalToasts(goalAlerts: GoalAlert[] | undefined): GoalToasts {
       window.removeEventListener("focus", update);
       window.removeEventListener("blur", update);
     };
-  }, []);
+  }, [controller]);
 
-  const current = gap ? null : (queue[0] ?? null);
-  const currentId = current?.goal.id;
-
-  // Un toast nuovo, o uno che ha assorbito un altro gol della partita (id cambiato), riparte da capo.
-  useEffect(() => {
-    if (!currentId) return;
-    remaining.current = GOAL_TOAST_MS;
-    setLeaving(false);
-    setForced(false);
-  }, [currentId]);
-
-  const running = !!currentId && (forced || (!paused && attended));
-  useEffect(() => {
-    if (!currentId || !running) return;
-    const delay = leaving ? remaining.current : Math.max(0, remaining.current - GOAL_TOAST_EXIT_MS);
-    const startedAt = Date.now();
-    let fired = false;
-    const timer = window.setTimeout(() => {
-      fired = true;
-      if (!leaving) {
-        remaining.current = Math.min(remaining.current, GOAL_TOAST_EXIT_MS);
-        setLeaving(true);
-        return;
-      }
-      const hasNext = queueRef.current.length > 1;
-      setQueue((q) => (q[0]?.goal.id === currentId ? q.slice(1) : q));
-      setLeaving(false);
-      setForced(false);
-      if (hasNext) setGap(true);
-    }, delay);
-    return () => {
-      window.clearTimeout(timer);
-      // In pausa si conserva quanto resta; non si riparte da capo.
-      if (!fired) remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt));
-    };
-  }, [currentId, running, leaving]);
-
-  useEffect(() => {
-    if (!gap) return;
-    const timer = window.setTimeout(() => setGap(false), GOAL_TOAST_GAP_MS);
-    return () => window.clearTimeout(timer);
-  }, [gap]);
-
-  const pause = useCallback(() => setPaused(true), []);
-  const resume = useCallback(() => setPaused(false), []);
-  const dismiss = useCallback(() => {
-    remaining.current = GOAL_TOAST_EXIT_MS;
-    setForced(true);
-    setLeaving(true);
-  }, []);
-
-  return { current, leaving, pause, resume, dismiss };
+  // Funzioni stabili: i componenti le usano negli effetti.
+  const actions = useMemo(
+    () => ({
+      pause: (reason: PauseReason) => controller.pause(reason),
+      resume: (reason: PauseReason) => controller.resume(reason),
+      dismiss: () => controller.dismiss(),
+    }),
+    [controller],
+  );
+  return { current, leaving, ...actions };
 }
