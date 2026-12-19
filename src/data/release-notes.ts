@@ -8,6 +8,10 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
+    items: { en: [], it: [] },
+  },
+  {
+    version: "0.1.52",
     items: {
       en: [
         "New /partite command in direct chats: it lists today's and tomorrow's football matches (top leagues, European cups, national cups and national teams) so you can pin the ones you want to follow. A pinned match shows live in the chat with goal alerts and details, and goes away by itself the morning after",
