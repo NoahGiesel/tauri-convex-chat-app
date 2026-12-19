@@ -17,12 +17,13 @@ export const COMMANDS = [
   { name: "coro", description: "composer.cmdCoro" },
   { name: "geo", description: "composer.cmdGeo" },
   { name: "calcio", description: "composer.cmdCalcio" },
+  { name: "partite", description: "composer.cmdPartite" },
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number]["name"];
 
 /** Comandi che si usano solo in una chat diretta (sono sfide 1 contro 1). */
-export const DIRECT_ONLY: ReadonlySet<string> = new Set<CommandName>(["stone-paper-scissors", "quiz3", "quiz5", "wordle", "geo", "coro", "calcio"]);
+export const DIRECT_ONLY: ReadonlySet<string> = new Set<CommandName>(["stone-paper-scissors", "quiz3", "quiz5", "wordle", "geo", "coro", "calcio", "partite"]);
 
 const NAMES: ReadonlySet<string> = new Set(COMMANDS.map((c) => c.name));
 

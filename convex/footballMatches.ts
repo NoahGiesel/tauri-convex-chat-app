@@ -117,6 +117,8 @@ async function announceGoals(ctx: MutationCtx, before: Doc<"footballMatches">, m
       .take(MAX_PINS_SCANNED);
     for (const pin of pins) conversations.add(pin.conversationId);
   }
+  // E le chat che hanno pinnato proprio questa partita dalla lista di `/partite`.
+  for (const pin of await matchPinsOf(ctx, before._id)) conversations.add(pin.conversationId);
   if (conversations.size === 0) return;
 
   for (const side of scoringSides) {
@@ -145,6 +147,18 @@ async function announceGoals(ctx: MutationCtx, before: Doc<"footballMatches">, m
       for (const row of old.slice(MAX_GOAL_ALERTS)) await ctx.db.delete("footballGoalAlerts", row._id);
     }
   }
+}
+
+/** I pin di partita (`/partite`) di una partita, in tutte le chat. */
+async function matchPinsOf(ctx: QueryCtx, matchId: Id<"footballMatches">): Promise<Doc<"matchPins">[]> {
+  return await ctx.db
+    .query("matchPins")
+    .withIndex("by_matchId", (q) => q.eq("matchId", matchId))
+    .take(MAX_PINS_SCANNED);
+}
+
+async function isMatchPinned(ctx: QueryCtx, matchId: Id<"footballMatches">): Promise<boolean> {
+  return (await ctx.db.query("matchPins").withIndex("by_matchId", (q) => q.eq("matchId", matchId)).first()) !== null;
 }
 
 async function matchByEvent(ctx: QueryCtx, eventId: string): Promise<Doc<"footballMatches"> | null> {
@@ -307,6 +321,20 @@ export const refreshPinnedTeams = internalMutation({
       for (const competition of schedule?.competitions ?? []) if (!live.has(competition.league)) leagues.add(competition.league);
     }
     for (const league of leagues) await ctx.scheduler.runAfter(0, internal.footballStandings.refreshLeague, { league });
+
+    // Le partite pinnate da `/partite` che devono ancora iniziare: un calcio d'inizio spostato arriva anche a loro,
+    // e il chip non diventa "non disponibile" dopo 12 ore. Una richiesta per competizione.
+    const now = Date.now();
+    const upcoming = await ctx.db
+      .query("footballMatches")
+      .withIndex("by_state_and_kickoff", (q) => q.eq("state", "pre").gt("kickoff", now + POLL_BEFORE_KICKOFF_MS))
+      .take(MAX_POLLED);
+    const byLeague = new Map<string, { eventId: string; kickoff: number }[]>();
+    for (const match of upcoming) {
+      if (!(await isMatchPinned(ctx, match._id))) continue;
+      byLeague.set(match.league, [...(byLeague.get(match.league) ?? []), { eventId: match.eventId, kickoff: match.kickoff }]);
+    }
+    for (const [league, matches] of byLeague) await ctx.scheduler.runAfter(0, internal.footballMatches.pollLeague, { league, matches });
     return null;
   },
 });
@@ -331,7 +359,9 @@ export const tick = internalMutation({
 
     const byLeague = new Map<string, { eventId: string; kickoff: number }[]>();
     for (const match of [...live, ...soon]) {
-      const followed = (await pinnedSides(ctx, match)).some((team) => team.nextMatchId === match._id || team.lastMatchId === match._id);
+      const followed =
+        (await isMatchPinned(ctx, match._id)) ||
+        (await pinnedSides(ctx, match)).some((team) => team.nextMatchId === match._id || team.lastMatchId === match._id);
       if (!followed) continue;
       byLeague.set(match.league, [...(byLeague.get(match.league) ?? []), { eventId: match.eventId, kickoff: match.kickoff }]);
     }
@@ -445,8 +475,9 @@ export const applyPoll = internalMutation({
 export const cleanup = internalMutation({
   args: {},
   handler: async (ctx) => {
-    // Anche il calendario di una squadra che nessuna chat pinna più se ne va.
+    // Anche il calendario di una squadra che nessuna chat pinna più se ne va, e i tabelloni vecchi di `/partite`.
     await deleteUnpinnedSchedules(ctx);
+    await ctx.scheduler.runAfter(0, internal.footballDays.cleanup, {});
     const before = Date.now() - KEEP_FINISHED_MS;
     let deleted = 0;
     let scanned = 0;
@@ -456,7 +487,7 @@ export const cleanup = internalMutation({
         if (++scanned > MAX_CLEANUP_SCANNED || deleted >= MAX_CLEANED) return null;
         const asLast = await ctx.db.query("footballTeams").withIndex("by_lastMatchId", (q) => q.eq("lastMatchId", match._id)).first();
         const asNext = await ctx.db.query("footballTeams").withIndex("by_nextMatchId", (q) => q.eq("nextMatchId", match._id)).first();
-        if (asLast || asNext) continue;
+        if (asLast || asNext || (await isMatchPinned(ctx, match._id))) continue;
         const details = await detailsOf(ctx, match._id);
         if (details) await ctx.db.delete("footballMatchDetails", details._id);
         await ctx.db.delete("footballMatches", match._id);
@@ -572,7 +603,7 @@ export const fetchPastDetails = internalAction({
 
 /**
  * Il drawer di una partita: competizione, stadio, eventi, formazioni e statistiche. `null` se non sono ancora arrivati,
- * o se chi chiede non è nella chat o la chat non ha pinnato nessuna delle due squadre.
+ * o se chi chiede non è nella chat o la chat non ha pinnato né la partita né una delle due squadre.
  */
 export const details = query({
   args: { conversationId: v.id("conversations"), eventId: v.string() },
@@ -590,7 +621,11 @@ export const details = query({
       .query("teamPins")
       .withIndex("by_conversation", (q) => q.eq("conversationId", args.conversationId))
       .take(MAX_TEAM_PINS);
-    if (!pins.some((pin) => pin.teamId === match.home.teamId || pin.teamId === match.away.teamId)) return null;
+    const matchPin = await ctx.db
+      .query("matchPins")
+      .withIndex("by_conversation_and_eventId", (q) => q.eq("conversationId", args.conversationId).eq("eventId", args.eventId))
+      .first();
+    if (!matchPin && !pins.some((pin) => pin.teamId === match.home.teamId || pin.teamId === match.away.teamId)) return null;
     const row = await detailsOf(ctx, match._id);
     if (!row) return null;
     return {

@@ -623,6 +623,53 @@ export default defineSchema({
     .index("by_conversation_and_teamId", ["conversationId", "teamId"])
     .index("by_teamId", ["teamId"]),
 
+  /**
+   * Le partite pinnate una per una dalla lista di `/partite`, al massimo 5 per chat diretta (docs/MATCH-PINS-SPEC.md).
+   * Un pin di partita segue solo quella partita e se ne va da solo a `expiresAt`.
+   */
+  matchPins: defineTable({
+    conversationId: v.id("conversations"),
+    /** Id ESPN della partita, come in `footballMatches`. */
+    eventId: v.string(),
+    matchId: v.id("footballMatches"),
+    pinnedBy: v.id("profiles"),
+    pinnedAt: v.number(),
+    /** Quando il pin sparisce: le 6 del mattino dopo la partita, nell'ora di chi l'ha pinnata. */
+    expiresAt: v.number(),
+  })
+    .index("by_conversation", ["conversationId"])
+    .index("by_conversation_and_eventId", ["conversationId", "eventId"])
+    .index("by_matchId", ["matchId"]),
+
+  /** Il tabellone di una competizione in un giorno ESPN, per la lista di `/partite`: si rilegge quando qualcuno la apre. */
+  footballScoreboards: defineTable({
+    /** Slug ESPN della competizione (es. "ita.1"). */
+    league: v.string(),
+    /** Giorno ESPN, `YYYYMMDD` (ora della costa est degli Stati Uniti). */
+    day: v.string(),
+    matches: v.array(v.object({
+      eventId: v.string(),
+      league: v.string(),
+      home: footballSide,
+      away: footballSide,
+      kickoff: v.number(),
+      state: v.union(v.literal("pre"), v.literal("in"), v.literal("post")),
+      statusName: v.string(),
+      score: v.optional(v.object({ home: v.number(), away: v.number() })),
+      shootout: v.optional(v.object({ home: v.number(), away: v.number() })),
+      clock: v.optional(v.string()),
+    })),
+    fetchedAt: v.number(),
+  })
+    .index("by_league_and_day", ["league", "day"])
+    .index("by_day", ["day"]),
+
+  /** Quando è stata chiesta l'ultima volta la lettura dei tabelloni di un giorno ESPN: due aperture vicine ne fanno una. */
+  footballScoreboardRequests: defineTable({
+    day: v.string(),
+    requestedAt: v.number(),
+  }).index("by_day", ["day"]),
+
   /** Una riga per partita ESPN, condivisa da tutte le chat che pinnano una delle due squadre. */
   footballMatches: defineTable({
     eventId: v.string(),
