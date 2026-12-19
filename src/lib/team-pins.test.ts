@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { PinMatch } from "./match-chip";
-import { teamChips, type TeamPin } from "./team-pins";
+import { teamIdsOf } from "./match-drawer";
+import { pinChips, teamChips, type MatchPin, type TeamPin } from "./team-pins";
 
 const side = (teamId: string, abbreviation: string) => ({ teamId, name: abbreviation, shortName: abbreviation, abbreviation, logo: null });
 const NOW = Date.parse("2026-11-08T12:00Z");
@@ -50,5 +51,25 @@ describe("chip delle squadre pinnate", () => {
 
   it("una squadra senza partite in programma ha il suo chip senza partita", () => {
     expect(teamChips([pin("162", "ITA", null)], NOW)).toMatchObject([{ key: "team-162", match: null }]);
+  });
+});
+
+function matchPin(match: PinMatch): MatchPin {
+  return { pinId: `mpin-${match.eventId}` as Id<"matchPins">, pinnedAt: 0, expiresAt: NOW + 2 * 86_400_000, match };
+}
+
+describe("chip delle partite pinnate da /partite", () => {
+  it("vengono dopo le squadre, nell'ordine dei pin, e il drawer le riconosce dalla partita", () => {
+    const chips = pinChips([pin("110", "INT", game("1", "105", "110"))], [matchPin(game("7", "109", "111")), matchPin(game("8", "360", "362"))], NOW);
+    expect(chips.map((c) => c.key)).toEqual(["1", "7", "8"]);
+    expect(chips[1].pins).toEqual([]);
+    expect(teamIdsOf(chips[1])).toEqual(["match:7"]);
+  });
+
+  it("una partita che il chip di una squadra mostra già non si ripete", () => {
+    const shared = game("1", "105", "110");
+    const chips = pinChips([pin("110", "INT", shared)], [matchPin(shared)], NOW);
+    expect(chips).toHaveLength(1);
+    expect(chips[0].matchPin).toBeUndefined();
   });
 });

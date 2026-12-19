@@ -15,9 +15,9 @@ import { useMatchDrawer } from "@/hooks/use-match-drawer";
 import { useI18n } from "@/i18n/i18n-provider";
 import { chipForGoal, goalAnnouncement } from "@/lib/goal-toasts";
 import { chipState, isUnavailable, type ChipState } from "@/lib/match-chip";
-import { teamIdsOf } from "@/lib/match-drawer";
+import { isMatchPinKey, teamIdsOf } from "@/lib/match-drawer";
 import type { OpenedMatch } from "@/lib/match-schedule";
-import { teamChips, type TeamChip, type TeamPin } from "@/lib/team-pins";
+import { pinChips, type TeamChip } from "@/lib/team-pins";
 import { cn } from "@/lib/utils";
 
 /** Ogni quanto il chip ricontrolla l'ora: decide quale partita mostrare e se il dato è vecchio. */
@@ -56,12 +56,14 @@ export function TeamPinRow({
   toastVisible: boolean;
 }) {
   const { t } = useI18n();
-  const pins = useQuery(api.teamPins.list, { conversationId });
+  const teamPins = useQuery(api.teamPins.list, { conversationId });
+  const matchPins = useQuery(api.matchPins.list, { conversationId });
   const goalAlerts = useQuery(api.teamPins.goalAlerts, { conversationId });
   const now = useNow(CLOCK_TICK_MS);
-  const chips = useMemo(() => teamChips(pins ?? [], now), [pins, now]);
+  const chips = useMemo(() => pinChips(teamPins ?? [], matchPins ?? [], now), [teamPins, matchPins, now]);
   const pinnedTeamIds = useMemo(() => chips.flatMap(teamIdsOf), [chips]);
-  const drawerState = useMatchDrawer(conversationId, chips, pins ? pinnedTeamIds : null);
+  const loaded = !!teamPins && !!matchPins;
+  const drawerState = useMatchDrawer(conversationId, chips, loaded ? pinnedTeamIds : null);
   /** I pulsanti dei chip: chiudendo con la X o con Esc il focus torna su quello che aveva aperto il drawer. */
   const chipButtons = useRef(new Map<string, HTMLButtonElement>());
   /** La partita vecchia aperta dal tab Partite: vive nel drawer, e si perde quando cambia o si chiude il chip. */
@@ -75,7 +77,7 @@ export function TeamPinRow({
   }, [openKey]);
 
   // Senza pin la fila non c'è e nemmeno i toast: gli avvisi non si accodano mentre nessuno li può vedere.
-  const hasPins = !!pins && pins.length > 0;
+  const hasPins = chips.length > 0;
   const toasts = useGoalToasts(hasPins ? goalAlerts : undefined, toastVisible);
   const toastChip = toasts.current ? chipForGoal(chips, toasts.current.goal) : null;
   /** Il testo per lo screen reader: si imposta quando parte un toast e resta finché non ne parte un altro. */
@@ -121,7 +123,7 @@ export function TeamPinRow({
 
   return (
     <>
-      {pins && pins.length > 0 && (
+      {hasPins && (
       <div data-team-pin-row className="shrink-0 border-b border-app-border">
         <div className="flex h-11 items-center gap-2 pl-3">
           {leading && (
@@ -150,9 +152,10 @@ export function TeamPinRow({
         createPortal(
           <MatchDrawer
             conversationId={conversationId}
-            teams={open.pins.map((pin) => pin.team)}
+            teams={open.matchPin ? [open.match.home, open.match.away] : open.pins.map((pin) => pin.team)}
             match={open.match}
-            pinnedTeamIds={[...new Set(pinnedTeamIds)]}
+            matchOnly={!!open.matchPin}
+            pinnedTeamIds={[...new Set(pinnedTeamIds.filter((id) => !isMatchPinKey(id)))]}
             opened={opened}
             onOpen={(match) => setOpened({ match, requestedAt: Date.now() })}
             onBack={() => setOpened(null)}
@@ -282,20 +285,38 @@ function ChipFrame({
       )}
     >
       {children}
-      <RemoveButton pins={chip.pins} />
+      <RemoveButton chip={chip} />
       <HoverCard at={card.at}>{hover}</HoverCard>
     </div>
   );
 }
 
+/** Un pin che la X del chip può togliere: una squadra, o la partita pinnata da `/partite`. */
+type Removable = { key: string; label: string; remove: () => void };
+
 /** La X del chip. Un derby tiene due pin, quindi chiede quale togliere. */
-function RemoveButton({ pins }: { pins: TeamPin[] }) {
+function RemoveButton({ chip }: { chip: TeamChip }) {
   const { t } = useI18n();
-  const remove = useMutation(api.teamPins.remove);
+  const removeTeam = useMutation(api.teamPins.remove);
+  const removeMatch = useMutation(api.matchPins.remove);
   const button = useRef<HTMLButtonElement>(null);
   // Il menu sta fuori dalla fila (che scorre e lo taglierebbe): si posiziona sotto la X.
   const [menuAt, setMenuAt] = useState<{ top: number; right: number } | null>(null);
-  const unpin = (pin: TeamPin) => void remove({ pinId: pin.pinId }).catch((e) => console.error(e));
+  const matchPin = chip.matchPin;
+  const pins: Removable[] = matchPin
+    ? [
+        {
+          key: matchPin.pinId,
+          label: t("matchPins.unpin", { match: `${matchPin.match.home.name} – ${matchPin.match.away.name}` }),
+          remove: () => void removeMatch({ pinId: matchPin.pinId }).catch((e) => console.error(e)),
+        },
+      ]
+    : chip.pins.map((pin) => ({
+        key: pin.pinId,
+        label: t("teamPins.unpin", { team: pin.team.name }),
+        remove: () => void removeTeam({ pinId: pin.pinId }).catch((e) => console.error(e)),
+      }));
+  const unpin = (pin: Removable) => pin.remove();
 
   useEffect(() => {
     if (!menuAt) return;
@@ -314,7 +335,7 @@ function RemoveButton({ pins }: { pins: TeamPin[] }) {
     };
   }, [menuAt]);
 
-  const label = pins.length === 1 ? t("teamPins.unpin", { team: pins[0].team.name }) : t("teamPins.unpinWhich");
+  const label = pins.length === 1 ? pins[0].label : t("teamPins.unpinWhich");
   return (
     <>
       <button
@@ -343,7 +364,7 @@ function RemoveButton({ pins }: { pins: TeamPin[] }) {
         >
           {pins.map((pin) => (
             <button
-              key={pin.pinId}
+              key={pin.key}
               type="button"
               role="menuitem"
               onClick={() => {
@@ -352,7 +373,7 @@ function RemoveButton({ pins }: { pins: TeamPin[] }) {
               }}
               className="rounded-md px-2.5 py-1.5 text-left text-[13px] text-app-text hover:bg-app-field"
             >
-              {t("teamPins.unpin", { team: pin.team.name })}
+              {pin.label}
             </button>
           ))}
         </div>

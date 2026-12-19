@@ -8,7 +8,14 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "next",
-    items: { en: [], it: [] },
+    items: {
+      en: [
+        "New /partite command in direct chats: it lists today's and tomorrow's football matches (top leagues, European cups, national cups and national teams) so you can pin the ones you want to follow. A pinned match shows live in the chat with goal alerts and details, and goes away by itself the morning after",
+      ],
+      it: [
+        "Nuovo comando /partite nelle chat dirette: mostra le partite di calcio di oggi e domani (campionati principali, coppe europee, coppe nazionali e nazionali) per pinnare quelle che vuoi seguire. Una partita pinnata si segue dal vivo nella chat, con gli avvisi dei gol e i dettagli, e sparisce da sola la mattina dopo",
+      ],
+    },
   },
   {
     version: "0.1.51",

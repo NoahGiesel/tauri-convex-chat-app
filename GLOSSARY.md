@@ -94,8 +94,16 @@ _Avoid_: Replay, revenge, new game
 A football team fixed at the top of a direct chat, so that its match shows there. Either person of the chat can add or remove it, and both see it. A chat can hold more than one Team pin.
 _Avoid_: Pinned team, followed team, subscription
 
+**Match pin**:
+One football match fixed at the top of a direct chat from the list of the day's matches (`/partite`). It follows only that match and goes away by itself the morning after. It is not a Team pin, which follows a team from match to match.
+_Avoid_: Pinned match, followed game
+
+**Match day list**:
+The list that `/partite` opens above the message box: today's or tomorrow's matches, grouped by competition, from which Match pins are added or removed.
+_Avoid_: Fixtures list, schedule
+
 **Match bar**:
-The strip at the top of a direct chat that shows a Team pin's match: the next match before kick-off, the live score while it is played, and the final score for a while after. When two pinned teams play each other, one Match bar shows that match.
+The strip at the top of a direct chat that shows a Team pin's or a Match pin's match: the next match before kick-off, the live score while it is played, and the final score for a while after. When two pinned teams play each other, one Match bar shows that match.
 _Avoid_: Score banner, live widget, header
 
 **Match drawer**:

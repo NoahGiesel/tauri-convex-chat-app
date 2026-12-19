@@ -9,7 +9,7 @@ import { fail, getProfile, requireMember, requireProfile } from "./model";
 export const MAX_TEAM_PINS = 5;
 
 /** La riga di sistema che racconta un pin aggiunto o tolto. Non sposta la chat e non conta come non letta. */
-async function insertSystemLine(ctx: MutationCtx, conversationId: Id<"conversations">, system: NonNullable<Doc<"messages">["system"]>) {
+export async function insertSystemLine(ctx: MutationCtx, conversationId: Id<"conversations">, system: NonNullable<Doc<"messages">["system"]>) {
   await ctx.db.insert("messages", { conversationId, kind: "system", body: "", system });
 }
 
@@ -68,7 +68,7 @@ export const remove = mutation({
 });
 
 /** Quanto il client mostra di una squadra (nell'indice o in una partita). */
-const teamView = (s: Doc<"footballMatches">["home"]) => ({
+export const teamView = (s: Doc<"footballMatches">["home"]) => ({
   teamId: s.teamId,
   name: s.name,
   shortName: s.shortName,
@@ -77,7 +77,7 @@ const teamView = (s: Doc<"footballMatches">["home"]) => ({
 });
 
 /** Quanto il client mostra di una partita: squadre, stato, punteggio e quando è stata letta l'ultima volta. */
-const matchView = (m: Doc<"footballMatches">) => ({
+export const matchView = (m: Omit<Doc<"footballMatches">, "_id" | "_creationTime">) => ({
   eventId: m.eventId,
   league: m.league,
   kickoff: m.kickoff,

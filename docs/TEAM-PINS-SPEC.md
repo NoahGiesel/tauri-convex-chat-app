@@ -4,6 +4,8 @@ A Team pin fixes a football team at the top of a direct chat. Its Match bar show
 
 Terms such as Team pin, Match bar, Pinned message and System line are defined in [`GLOSSARY.md`](../GLOSSARY.md).
 
+Single matches can also be pinned from the day's list (`/partite`): see the [Match pins spec](MATCH-PINS-SPEC.md).
+
 Decisions and evidence come from [the map](https://github.com/NoahGiesel/tauri-convex-chat-app/issues/99) and its closed tickets:
 
 - [Which free football API can feed Team pins?](https://github.com/NoahGiesel/tauri-convex-chat-app/issues/100) and [What does the Highlightly free plan return with a real key?](https://github.com/NoahGiesel/tauri-convex-chat-app/issues/105): the Highlightly free plan, now the documented fallback only
