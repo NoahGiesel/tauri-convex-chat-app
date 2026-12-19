@@ -43,7 +43,6 @@ import type * as matchPins from "../matchPins.js";
 import type * as media from "../media.js";
 import type * as mediaRules from "../mediaRules.js";
 import type * as messages from "../messages.js";
-import type * as migrations from "../migrations.js";
 import type * as model from "../model.js";
 import type * as pins from "../pins.js";
 import type * as presence from "../presence.js";
@@ -107,7 +106,6 @@ declare const fullApi: ApiFromModules<{
   media: typeof media;
   mediaRules: typeof mediaRules;
   messages: typeof messages;
-  migrations: typeof migrations;
   model: typeof model;
   pins: typeof pins;
   presence: typeof presence;
