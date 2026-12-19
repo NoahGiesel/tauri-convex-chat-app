@@ -22,6 +22,7 @@ import { GeoDuelCard } from "@/components/geo/duel-card";
 import { GeoResultLine } from "@/components/geo/result-line";
 import { GeoSetupPopover } from "@/components/geo/setup-popover";
 import { CalcioPicker } from "@/components/team-pins/calcio-picker";
+import { MatchDayPicker } from "@/components/team-pins/match-day-picker";
 import { TeamPinRow } from "@/components/team-pins/pin-row";
 import { SystemLine } from "@/components/team-pins/system-line";
 import { EmbedPlayer, LinkPreview, usePreviewedLinks } from "@/components/link-preview";
@@ -293,6 +294,8 @@ export function ConversationView({
   const [geoSetup, setGeoSetup] = useState(false);
   /** Il testo di `/calcio` mentre il picker delle squadre è aperto; null se è chiuso. */
   const [calcioText, setCalcioText] = useState<string | null>(null);
+  /** Vero mentre la lista delle partite di `/partite` è aperta. */
+  const [matchDayOpen, setMatchDayOpen] = useState(false);
   const rollDice = useMutation(api.messages.roll);
   const flipCoin = useMutation(api.messages.flip);
   const [picked, setPicked] = useState({ prefix: "", index: 0 });
@@ -301,6 +304,7 @@ export function ConversationView({
   const pins = useQuery(api.pins.list, { conversationId });
   // Con delle squadre pinnate il pulsante dei media sta all'inizio della loro fila, non sopra i messaggi.
   const teamPins = useQuery(api.teamPins.list, { conversationId });
+  const matchPins = useQuery(api.matchPins.list, { conversationId });
   const dockedRun = useDockedRun(conversationId);
   const pinMessage = useMutation(api.pins.pin);
   const unpinMessage = useMutation(api.pins.unpin);
@@ -819,6 +823,14 @@ export function ConversationView({
       setDraft("");
       setError(null);
       setCalcioText(arg);
+      setMatchDayOpen(false);
+      return;
+    }
+    if (name === "partite") {
+      setDraft("");
+      setError(null);
+      setCalcioText(null);
+      setMatchDayOpen(true);
       return;
     }
     if (name === "wordle") {
@@ -934,7 +946,7 @@ export function ConversationView({
 
   const time = (ts: number) => new Date(ts).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
-  const mediaInPinRow = !showHeader && !!info && !isGroup && (teamPins?.length ?? 0) > 0;
+  const mediaInPinRow = !showHeader && !!info && !isGroup && (teamPins?.length ?? 0) + (matchPins?.length ?? 0) > 0;
   const mediaButtonInRow = (
     <button
       type="button"
@@ -1415,6 +1427,15 @@ export function ConversationView({
               initialText={calcioText}
               onClose={() => {
                 setCalcioText(null);
+                composerRef.current?.focus();
+              }}
+            />
+          )}
+          {matchDayOpen && (
+            <MatchDayPicker
+              conversationId={conversationId}
+              onClose={() => {
+                setMatchDayOpen(false);
                 composerRef.current?.focus();
               }}
             />

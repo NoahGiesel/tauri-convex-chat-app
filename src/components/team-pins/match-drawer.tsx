@@ -99,6 +99,7 @@ export function MatchDrawer({
   conversationId,
   teams,
   match,
+  matchOnly = false,
   pinnedTeamIds,
   opened,
   onOpen,
@@ -111,6 +112,8 @@ export function MatchDrawer({
   /** Le squadre del chip, quella pinnata per prima in testa: in un derby sono due e il drawer mostra una alla volta. */
   teams: TeamView[];
   match: PinMatch;
+  /** Un pin di partita (`/partite`): nessuna squadra è pinnata, quindi c'è solo il tab Partita. */
+  matchOnly?: boolean;
   /** Tutte le squadre pinnate nella chat: il tab Classifica segna quelle che non sono mostrate. */
   pinnedTeamIds: string[];
   /** La partita vecchia aperta dal tab Partite, se c'è: vive solo finché il drawer è aperto. */
@@ -133,7 +136,7 @@ export function MatchDrawer({
   // La partita mostrata: quella del chip, oppure quella vecchia aperta dal tab Partite.
   const shown = opened ? openedMatchView(opened.match, team, opened.requestedAt) : match;
   const details = useQuery(api.footballMatches.details, { conversationId, eventId: shown.eventId });
-  const schedule = useQuery(api.footballTeamSchedules.forPin, { conversationId, teamId: team.teamId });
+  const schedule = useQuery(api.footballTeamSchedules.forPin, matchOnly ? "skip" : { conversationId, teamId: team.teamId });
   const competitions = schedule?.competitions ?? [];
   const scheduleLoading = schedule === undefined || (schedule !== null && schedule.pending);
   /** La competizione scelta coi chip: `null` finché vale quella del chip della partita. */
@@ -144,11 +147,11 @@ export function MatchDrawer({
   const requestedLeague = request.requested;
   const primary = useQuery(
     api.footballStandings.forPin,
-    requestedLeague ? { conversationId, teamId: team.teamId, league: requestedLeague } : "skip",
+    requestedLeague && !matchOnly ? { conversationId, teamId: team.teamId, league: requestedLeague } : "skip",
   );
   const fallback = useQuery(
     api.footballStandings.forPin,
-    teamLeagueId && teamLeagueId !== requestedLeague ? { conversationId, teamId: team.teamId, league: teamLeagueId } : "skip",
+    !matchOnly && teamLeagueId && teamLeagueId !== requestedLeague ? { conversationId, teamId: team.teamId, league: teamLeagueId } : "skip",
   );
   const viewFor = (standings: TeamStandings | null | undefined) =>
     standings && !standings.pending && schedule ? standingsView({ standings, schedule, teamId: team.teamId, otherTeamIds }) : null;
@@ -163,7 +166,9 @@ export function MatchDrawer({
   const stale = isUnavailable(shown, now);
   const { when, time, clock } = useMatchTimes(shown);
   const panel = useRef<HTMLElement>(null);
-  const [tab, setTab] = useState<DrawerTab>("match");
+  const [pickedTab, setTab] = useState<DrawerTab>("match");
+  // Un pin di partita ha solo il tab Partita, anche se il drawer arriva da un altro tab.
+  const tab: DrawerTab = matchOnly ? "match" : pickedTab;
   /** Il rifiuto di `openPast` (troppe aperture, partita sparita): testo tradotto al posto del caricamento. */
   const [requestError, setRequestError] = useState<MessageKey | null>(null);
   /** L'ora locale per far scadere la richiesta dei dettagli dopo 20 secondi. */
@@ -304,6 +309,9 @@ export function MatchDrawer({
         )}
       </header>
 
+      {matchOnly ? (
+        <div className="shrink-0 border-b border-app-border" />
+      ) : (
       <div role="tablist" aria-label={t("teamPins.details")} className="flex shrink-0 gap-5 border-b border-app-border px-5">
         {TABS.map(({ kind, testId, label }) => (
           <button
@@ -322,6 +330,7 @@ export function MatchDrawer({
           </button>
         ))}
       </div>
+      )}
 
       {tab !== "match" && <TeamSwitch teams={teams} team={team} onPick={pickTeam} />}
 

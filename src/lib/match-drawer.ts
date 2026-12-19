@@ -25,8 +25,17 @@ export function drawerLayout(containerWidth: number, popout: boolean): DrawerLay
   return popout || containerWidth - DRAWER_WIDTH < MIN_CHAT_COLUMN ? "cover" : "beside";
 }
 
-/** Gli id delle squadre di un chip, nell'ordine dei pin: il primo è quello che il drawer segue. */
+/** La chiave di un pin di partita tra le squadre pinnate del drawer: non è un id ESPN di squadra. */
+export const matchPinKey = (eventId: string) => `match:${eventId}`;
+export const isMatchPinKey = (id: string) => id.startsWith("match:");
+
+/**
+ * Gli id delle squadre di un chip, nell'ordine dei pin: il primo è quello che il drawer segue.
+ * Per un pin di partita è la sua chiave (`matchPinKey`).
+ */
 export function teamIdsOf(chip: TeamChip): string[] {
+  // Un pin di partita non ha squadre pinnate: il drawer lo riconosce dalla partita.
+  if (chip.matchPin) return [matchPinKey(chip.matchPin.match.eventId)];
   return chip.pins.map((pin) => pin.team.teamId);
 }
 

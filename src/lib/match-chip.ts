@@ -56,8 +56,11 @@ export function chipState(m: PinMatch): ChipState {
 /** Più o meno quando finisce una partita: serve a trovare la mattina dopo. */
 const MATCH_LENGTH_MS = 2 * HOUR;
 
-/** Le prime 6 del mattino (ora locale) dopo la fine della partita: la mattina dopo, anche per una partita dopo mezzanotte. */
-function sixNextMorning(kickoff: number): number {
+/**
+ * Le prime 6 del mattino (ora locale) dopo la fine della partita: la mattina dopo, anche per una partita dopo mezzanotte.
+ * È anche la scadenza di un pin di partita (docs/MATCH-PINS-SPEC.md).
+ */
+export function sixNextMorning(kickoff: number): number {
   const end = kickoff + MATCH_LENGTH_MS;
   const d = new Date(end);
   d.setHours(6, 0, 0, 0);
